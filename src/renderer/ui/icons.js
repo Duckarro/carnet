@@ -20,10 +20,8 @@ import S_edit from '@material-symbols/svg-400/rounded/edit.svg';
 import S_format_h1 from '@material-symbols/svg-400/rounded/format_h1.svg';
 import S_format_h2 from '@material-symbols/svg-400/rounded/format_h2.svg';
 import S_format_h3 from '@material-symbols/svg-400/rounded/format_h3.svg';
-import S_format_ink_highlighter from '@material-symbols/svg-400/rounded/format_ink_highlighter.svg';
 import S_horizontal_rule from '@material-symbols/svg-400/rounded/horizontal_rule.svg';
 import S_imagesearch_roller from '@material-symbols/svg-400/rounded/imagesearch_roller.svg';
-import S_ink_highlighter_off from '@material-symbols/svg-400/rounded/ink_highlighter_off.svg';
 import S_redo from '@material-symbols/svg-400/rounded/redo.svg';
 import S_report from '@material-symbols/svg-400/rounded/report.svg';
 import S_search from '@material-symbols/svg-400/rounded/search.svg';
@@ -32,6 +30,37 @@ import S_undo from '@material-symbols/svg-400/rounded/undo.svg';
 import S_upload from '@material-symbols/svg-400/rounded/upload.svg';
 import S_zoom_in from '@material-symbols/svg-400/rounded/zoom_in.svg';
 import S_zoom_out from '@material-symbols/svg-400/rounded/zoom_out.svg';
+import C_sort_az from '../assets/icons/arrow-down-a-z.svg';
+import C_sort_za from '../assets/icons/arrow-down-z-a.svg';
+import S_add_column_left from '@material-symbols/svg-400/rounded/add_column_left.svg';
+import S_add_column_right from '@material-symbols/svg-400/rounded/add_column_right.svg';
+import S_add_row_above from '@material-symbols/svg-400/rounded/add_row_above.svg';
+import S_add_row_below from '@material-symbols/svg-400/rounded/add_row_below.svg';
+import S_arrow_back from '@material-symbols/svg-400/rounded/arrow_back.svg';
+import S_arrow_downward from '@material-symbols/svg-400/rounded/arrow_downward.svg';
+import S_arrow_forward from '@material-symbols/svg-400/rounded/arrow_forward.svg';
+import S_arrow_upward from '@material-symbols/svg-400/rounded/arrow_upward.svg';
+import S_border_all from '@material-symbols/svg-400/rounded/border_all.svg';
+import S_border_clear from '@material-symbols/svg-400/rounded/border_clear.svg';
+import S_border_color from '@material-symbols/svg-400/rounded/border_color.svg';
+import S_border_horizontal from '@material-symbols/svg-400/rounded/border_horizontal.svg';
+import S_border_outer from '@material-symbols/svg-400/rounded/border_outer.svg';
+import S_cell_merge from '@material-symbols/svg-400/rounded/cell_merge.svg';
+import S_drag_indicator from '@material-symbols/svg-400/rounded/drag_indicator.svg';
+import S_fit_width from '@material-symbols/svg-400/rounded/fit_width.svg';
+import S_format_color_fill from '@material-symbols/svg-400/rounded/format_color_fill.svg';
+import S_ink_eraser from '@material-symbols/svg-400/rounded/ink_eraser.svg';
+import S_splitscreen_left from '@material-symbols/svg-400/rounded/splitscreen_left.svg';
+import S_splitscreen_right from '@material-symbols/svg-400/rounded/splitscreen_right.svg';
+import S_table from '@material-symbols/svg-400/rounded/table.svg';
+import S_table_convert from '@material-symbols/svg-400/rounded/table_convert.svg';
+import S_table_rows from '@material-symbols/svg-400/rounded/table_rows.svg';
+import S_toolbar from '@material-symbols/svg-400/rounded/toolbar.svg';
+import S_vertical_align_bottom from '@material-symbols/svg-400/rounded/vertical_align_bottom.svg';
+import S_vertical_align_center from '@material-symbols/svg-400/rounded/vertical_align_center.svg';
+import S_vertical_align_top from '@material-symbols/svg-400/rounded/vertical_align_top.svg';
+import S_view_column from '@material-symbols/svg-400/rounded/view_column.svg';
+import S_width_full from '@material-symbols/svg-400/rounded/width_full.svg';
 import S_collapse_all from '@material-symbols/svg-400/rounded/collapse_all.svg';
 import S_dictionary from '@material-symbols/svg-400/rounded/dictionary.svg';
 import S_expand_all from '@material-symbols/svg-400/rounded/expand_all.svg';
@@ -46,6 +75,8 @@ import C_align_justify from '../assets/icons/align-justify.svg';
 import C_align_left from '../assets/icons/align-left.svg';
 import C_align_right from '../assets/icons/align-right.svg';
 import C_bars from '../assets/icons/bars.svg';
+import C_highlighter_line from '../assets/icons/highlighter-line.svg';
+import C_highlight_slash from '../assets/icons/highlight-slash.svg';
 import C_bold from '../assets/icons/bold.svg';
 import C_code from '../assets/icons/code.svg';
 import C_copy from '../assets/icons/copy.svg';
@@ -133,7 +164,7 @@ const SOURCES = {
   underline: C_underline,
   strike: C_strikethrough,
   spoiler: C_eye_slash,
-  highlight: S_format_ink_highlighter,
+  highlight: C_highlighter_line,
   code: C_code,
   codeBlock: C_square_code,
   heading: S_title,
@@ -153,7 +184,7 @@ const SOURCES = {
   ungroup: C_ungroup,
   checkList: C_format_list_check,
   clearFormat: C_format_clear,
-  highlightOff: tight(S_ink_highlighter_off),
+  highlightOff: C_highlight_slash,
   alignLeft: C_align_left,
   alignCenter: C_align_center,
   alignRight: C_align_right,
@@ -234,6 +265,38 @@ const SOURCES = {
   palette: C_palette,
   lineWeight: C_line_weight,
   lineStyle: C_line_style,
+  // Tables
+  table: tight(S_table),
+  tableConvert: tight(S_table_convert),
+  rowAbove: tight(S_add_row_above),
+  rowBelow: tight(S_add_row_below),
+  columnLeft: tight(S_add_column_left),
+  columnRight: tight(S_add_column_right),
+  mergeCells: tight(S_cell_merge),
+  splitCells: tight(S_splitscreen_right),
+  borderAll: tight(S_border_all),
+  borderHorizontal: tight(S_border_horizontal),
+  borderOuter: tight(S_border_outer),
+  borderNone: tight(S_border_clear),
+  borderColor: tight(S_border_color),
+  fillColor: tight(S_format_color_fill),
+  valignTop: tight(S_vertical_align_top),
+  valignMiddle: tight(S_vertical_align_center),
+  valignBottom: tight(S_vertical_align_bottom),
+  dragHandle: tight(S_drag_indicator),
+  headerRow: tight(S_toolbar),
+  headerColumn: tight(S_splitscreen_left),
+  striped: tight(S_table_rows),
+  evenColumns: tight(S_view_column),
+  fitContent: tight(S_fit_width),
+  fullWidth: tight(S_width_full),
+  moveUp: tight(S_arrow_upward),
+  moveDown: tight(S_arrow_downward),
+  moveLeft: tight(S_arrow_back),
+  moveRight: tight(S_arrow_forward),
+  eraser: tight(S_ink_eraser),
+  sortAsc: C_sort_az,
+  sortDesc: C_sort_za,
   // Settings page (24 px)
   theme: tight(S_imagesearch_roller),
   font: C_font,
@@ -256,12 +319,12 @@ function parse(svg) {
   return inner ? { viewBox: vb ? vb[1] : DEFAULT_VIEWBOX, inner } : null;
 }
 
-/** The highlighter glyph's baseline bar is its first subpath: class "ico-bar" lets CSS recolor it. */
+/** The highlighter glyph's baseline bar is its last subpath: class "ico-bar" lets CSS recolor it. */
 function splitHighlight(inner) {
   const m = /\sd="([^"]+)"/.exec(inner);
   const subs = m && splitSubpaths(m[1]);
   if (!subs || subs.length < 2) return inner;
-  return `<path d="${subs.slice(1).join('')}"/><path class="ico-bar ico-accent" d="${subs[0]}"/>`;
+  return `<path d="${subs.slice(0, -1).join('')}"/><path class="ico-bar ico-accent" d="${subs[subs.length - 1]}"/>`;
 }
 
 // ---- Two-tone menu icons ---------------------------------------------------------------------------
@@ -351,7 +414,7 @@ const ACCENTS = {
   underline: { sub: [1] },
   strike: { clip: [['r', 0, 287.5, 640, 65]] }, // the strike bar (y 288–352)
   spoiler: { clip: [SLASH_640] }, // the slash
-  highlightOff: { clip: [['p', -20, -976, 980, 24, 980, 108, -20, -892]] }, // the slash
+  highlightOff: { clip: [SLASH_640] }, // the slash
   clearFormat: { clip: [['p', -1, -1.05, 24, 23.95, 24, 26.85, -1, 1.85]] }, // the slash (band 0 ≤ y − x ≤ 2.8)
   codeBlock: { sub: [0, 1] }, // the brackets
   h1: { sub: [1] }, // the level digit

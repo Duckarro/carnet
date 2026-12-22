@@ -376,6 +376,12 @@ export async function initTheme() {
   applyTheme();
   applyEditorVars();
   bridge.onSystemThemeChanged?.(setSystemInfo);
+  // Paper is white: printed with the default light colors, whatever the theme on screen (app.css, @media print).
+  window.addEventListener('beforeprint', () => {
+    for (const p of appliedVars) root.style.removeProperty(p);
+    root.dataset.theme = 'light';
+  });
+  window.addEventListener('afterprint', applyTheme);
   // Accent / detailed colors (this window or another one): applied live. The 'theme' key is applied by app.js.
   onSettingsChange((_s, changed) => {
     if (changed && THEME_KEYS.some((k) => k in changed) && !('theme' in changed)) applyTheme();

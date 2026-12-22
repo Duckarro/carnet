@@ -1,7 +1,7 @@
 {
   "name": "carnet",
   "productName": "Carnet",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Bloc-notes enrichi pour Windows 11",
   "main": "src/main/main.js",
   "author": "Carnet",
@@ -17,6 +17,7 @@
     "@tiptap/core": "^3.35.2",
     "@tiptap/extension-code-block-lowlight": "^3.35.2",
     "@tiptap/extension-highlight": "^3.35.2",
+    "@tiptap/extension-table": "^3.35.2",
     "@tiptap/extensions": "^3.35.2",
     "@tiptap/pm": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",

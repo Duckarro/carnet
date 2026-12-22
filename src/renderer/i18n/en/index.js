@@ -7,5 +7,6 @@ import app from './app.js';
 import ui from './ui.js';
 import editor from './editor.js';
 import bridge from './bridge.js';
+import table from './table.js';
 
-export default Object.freeze({ ...menus, ...divider, ...color, ...lists, ...app, ...ui, ...editor, ...bridge });
+export default Object.freeze({ ...menus, ...divider, ...color, ...lists, ...app, ...ui, ...editor, ...bridge, ...table });

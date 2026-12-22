@@ -7,17 +7,18 @@
 //     item of the outer list); top level → a new empty item below (the caret never drops out of the list).
 //   · quote, group body…: an empty line + Entrée opens another line in the same container (ProseMirror's
 //     liftEmptyBlock would otherwise pull it out).
+//   · table cell: a new line in the cell (ext/table.js handles selected cells).
 //   · code block (codeblock.js): newline + indentation, no more "triple Entrée" exit.
 //   · group title / divider title: their own handlers (group.js / divider.js) move to the body / next line.
 // - Maj+Entrée = leave the innermost element and start a clean paragraph right AFTER it, at the element's own
 //   level (a list inside a group → a paragraph after the list, still in the group). Elements: the whole list
-//   structure (outermost of the nested lists), code block, quote, group (from its body), divider title.
+//   structure (outermost of the nested lists), code block, quote, table, group (from its body), divider title.
 //   · if the block after the element is already an empty paragraph, the caret moves into it (no pile of blank
 //     lines);
 //   · an empty last line of the element (the extra item / line typed before leaving) is removed; an element
 //     made only of that empty line (a list with one empty item, an empty quote or code block) becomes the
-//     paragraph itself (or is removed when an empty paragraph already follows it). Groups are never removed
-//     (their title is content).
+//     paragraph itself (or is removed when an empty paragraph already follows it). Groups and tables are
+//     never removed (a title is content, a table is a frame to fill).
 //   · outside any element, Maj+Entrée is exactly Entrée (input rules included, e.g. "```js" or "---").
 //   No hard break is ever inserted from the keyboard (HardBreak's shortcuts are dropped in createEditor.js;
 //   existing hard breaks still render and serialize).
@@ -26,6 +27,7 @@
 // Every key press is one transaction, so one undo step; Maj+Entrée also closes the history group.
 import { Extension } from '@tiptap/core';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
+import { CellSelection } from '@tiptap/pm/tables';
 import { canSplit } from '@tiptap/pm/transform';
 import { closeHistory } from '@tiptap/pm/history';
 import { getDocMode } from './plainGuard.js';
@@ -40,7 +42,7 @@ const isEmptyParagraph = (node) => !!node && node.type.name === 'paragraph' && n
 
 /**
  * Innermost "element" holding `$pos` (a position inside a textblock).
- * @returns {{ depth: number, kind: 'code'|'divider'|'title'|'list'|'quote'|'group' } | null}
+ * @returns {{ depth: number, kind: 'code'|'divider'|'title'|'list'|'quote'|'table'|'group' } | null}
  */
 export function elementAt($pos) {
   const D = $pos.depth;
@@ -52,6 +54,7 @@ export function elementAt($pos) {
     const node = $pos.node(d);
     const name = node.type.name;
     if (name === 'blockquote') return { depth: d, kind: 'quote' };
+    if (name === 'table') return { depth: d, kind: 'table' };
     if (name === 'group') return { depth: d, kind: 'group' };
     if (isListish(node)) {
       let top = d;
@@ -60,6 +63,12 @@ export function elementAt($pos) {
       return { depth: top, kind: 'list' };
     }
   }
+  return null;
+}
+
+/** The table holding `$pos`, as an element. */
+function tableAt($pos) {
+  for (let d = $pos.depth - 1; d > 0; d--) if ($pos.node(d).type.name === 'table') return { depth: d, kind: 'table' };
   return null;
 }
 
@@ -200,7 +209,10 @@ function lastLineOf(doc, pos) {
 export function leaveElementTr(state, dispatch) {
   const sel = state.selection;
   let $start;
-  if (sel instanceof NodeSelection) {
+  if (sel instanceof CellSelection) {
+    $start = lastLineOf(state.doc, sel.$headCell.pos); // selected cells: leave the table, keep them
+    if (!$start) return false;
+  } else if (sel instanceof NodeSelection) {
     if (!sel.node.isInline) return false;
     $start = sel.$to; // inline atom (smart link) selected: leave from just after it, keep it
   } else if (sel instanceof TextSelection) {
@@ -209,7 +221,7 @@ export function leaveElementTr(state, dispatch) {
     return false;
   }
   if (!$start.parent.isTextblock) return false;
-  const el0 = elementAt($start);
+  const el0 = sel instanceof CellSelection ? tableAt($start) : elementAt($start);
   if (!el0 || el0.kind === 'title') return false;
   if (sel instanceof TextSelection && !sel.$to.parent.isTextblock) return false;
   if (!dispatch) return true;
@@ -220,7 +232,7 @@ export function leaveElementTr(state, dispatch) {
   if (sel instanceof TextSelection && !sel.empty) tr.deleteSelection();
   const $pos = sel instanceof TextSelection ? tr.selection.$from : $start;
   if (!$pos.parent.isTextblock) return false;
-  const el = elementAt($pos);
+  const el = sel instanceof CellSelection ? el0 : elementAt($pos);
   if (!el || el.kind === 'title') return false;
   const elStart = $pos.before(el.depth);
 

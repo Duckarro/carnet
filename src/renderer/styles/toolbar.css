@@ -139,7 +139,7 @@
   color: var(--text);
   animation: ctx-in 120ms var(--ease);
 }
-.tb-flyout button {
+.tb-flyout button:where(:not(.dlg-btn)) {
   border: 0;
   background: transparent;
   color: var(--text);
@@ -274,6 +274,36 @@
 .tb-palette-row:active:not(:disabled) { background: var(--bg-subtle-pressed); }
 .tb-palette-row:disabled { color: var(--text-tertiary); }
 
+/* Table size picker (ui/tablePicker.js): 10 × 8 grid, or the « Taille personnalisée » form. */
+.tp { width: 238px; }
+.tp-head { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px 8px; line-height: 20px; }
+.tp-title { font-weight: 600; }
+.tp-size { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.tp-grid { width: max-content; margin: 0 auto; padding: 2px; border-radius: var(--radius-sm); }
+.tp-grid:focus-visible { outline: 1px solid var(--text-tertiary); outline-offset: 0; } /* the chosen squares show the focus too */
+.tp-row { display: flex; }
+/* The gap between squares is padding, so the pointer is always over one of them. */
+.tp-cell { width: 22px; height: 20px; padding: 1px; }
+.tp-cell::before {
+  content: '';
+  display: block;
+  height: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  background: var(--ctl-fill);
+}
+.tp-cell.is-on::before {
+  border-color: var(--icon-accent);
+  background: color-mix(in srgb, var(--icon-accent) 20%, transparent);
+}
+.tp.has-header .tp-cell.is-head::before { background: color-mix(in srgb, var(--icon-accent) 60%, transparent); }
+.tp-check { margin: 8px 8px 6px; }
+.tp-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 8px; }
+.tp-field .dlg-input { width: 96px; }
+.tp .dlg-error { padding: 0 8px; }
+.tp-foot { display: flex; gap: 8px; padding: 10px 8px 8px; }
+.tp-foot .dlg-btn { flex: 1; min-width: 0; }
+
 @media (prefers-reduced-motion: reduce) {
   .tb-btn, .tb-swatch-dot { transition: none; }
   .tb-flyout { animation: none; }
@@ -283,4 +313,5 @@
   .tb-btn.is-active, .tb-btn[aria-pressed='true'] { outline: 1px solid CanvasText; }
   .tb-menu-item[aria-checked='true']::before { background: Highlight; forced-color-adjust: none; }
   .tb-swatch-dot, .hl-swatch { forced-color-adjust: none; }
+  .tp-cell.is-on::before { background: Highlight; forced-color-adjust: none; }
 }

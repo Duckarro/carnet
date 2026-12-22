@@ -1,6 +1,7 @@
 // Every user-facing action of the shell, by name. Used by menus, keyboard shortcuts, status bar,
 // context menus and the toolbar's onCommand callback.
 import { bridge } from '../bridge.js';
+import { expandedCopyRange } from '../editor/ext/clipboard.js';
 import { docToMarkdown, markdownToDocJSON, textToDocJSON } from '../editor/serialize.js';
 import { t } from '../i18n.js';
 import { toast } from '../ui/dialogs.js';
@@ -140,6 +141,13 @@ async function pasteMarkdown() {
   tab.editor.chain().focus().insertContent(nodes).scrollIntoView().run();
 }
 
+/** Selected text, in document order: selected table cells are one range each, the last one clicked first. */
+export function selectionToText({ state: { doc, selection } }) {
+  if (selection.empty) return '';
+  return [...selection.ranges].sort((a, b) => a.$from.pos - b.$from.pos)
+    .map((r) => doc.textBetween(r.$from.pos, r.$to.pos, '\n', ' ')).join('\n');
+}
+
 /**
  * Discord-flavoured markdown of the editor's selection ('' when the selection is empty). The selection is cut
  * with its ancestors (a word inside a list item stays "- word", a line of a code block stays fenced).
@@ -149,7 +157,8 @@ export function selectionToMarkdown(ed) {
   const { state: st } = ed;
   const sel = st.selection;
   if (sel.empty) return '';
-  const { content } = sel.content();
+  const range = expandedCopyRange(sel); // running out of a table: whole rows, like when copying
+  const { content } = range?.rows ? st.doc.slice(range.from, range.to, true) : sel.content();
   let doc = null;
   try { doc = st.schema.topNodeType.createAndFill(null, content); } catch { doc = null; }
   if (!doc) {
@@ -157,7 +166,7 @@ export function selectionToMarkdown(ed) {
   }
   let md = '';
   try { md = doc ? docToMarkdown(doc) : ''; } catch (err) { console.error(err); md = ''; }
-  if (!md) md = st.doc.textBetween(sel.from, sel.to, '\n', ' ');
+  if (!md) md = selectionToText(ed);
   return md.replace(/\n+$/, '');
 }
 
@@ -207,7 +216,7 @@ export function insertPlainText(text) {
   if (!ed) return;
   ed.view.focus();
   const { state: s } = ed;
-  ed.view.dispatch(s.tr.insertText(text, s.selection.from, s.selection.to).scrollIntoView());
+  ed.view.dispatch(s.tr.insertText(text).scrollIntoView());
 }
 
 // ---- find -------------------------------------------------------------------------------------
@@ -296,7 +305,10 @@ const COMMANDS = {
   delete: () => {
     const tab = focusActive();
     if (tab?.editor) {
-      if (!tab.editor.state.selection.empty) tab.editor.commands.deleteSelection();
+      const sel = tab.editor.state.selection;
+      // Selected table cells: like the Suppr key (ext/table.js), they are emptied; all of them = the table goes.
+      if (sel.$anchorCell) tab.editor.commands[sel.isRowSelection() && sel.isColSelection() ? 'deleteTable' : 'clearTableCells']();
+      else if (!sel.empty) tab.editor.commands.deleteSelection();
       else document.execCommand('forwardDelete');
     } else if (tab?.large) document.execCommand('forwardDelete');
   },

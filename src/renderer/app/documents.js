@@ -13,6 +13,7 @@ import { basename, extname, withExt, samePath, rafThrottle } from './util.js';
 import { getLineStarts, lineNumberAt } from './findbar.js';
 import { t, getLanguage } from '../i18n.js';
 import { setSpellOptions, spellLanguage } from '../editor/ext/spellcheck.js';
+import { repairTables } from '../editor/ext/table.js';
 // Namespace import: hideAllSpoilers may be absent from older versions of spoiler.js.
 import * as spoilerExt from '../editor/ext/spoiler.js';
 
@@ -210,7 +211,7 @@ function markSaved(tab, snap = null) {
  * paragraph after a final heading, list, group…), so an untouched document compares equal.
  */
 function baselineFromJSON(ed, json) {
-  let node = ed.schema.nodeFromJSON(json);
+  let node = repairTables(ed.schema.nodeFromJSON(json)); // as createEditor did with the content
   const para = ed.schema.nodes.paragraph;
   if (para && node.lastChild && node.lastChild.type !== para) node = node.copy(node.content.addToEnd(para.create()));
   return node;
@@ -960,6 +961,8 @@ export function caretInfo(tab) {
     total = doc.textBetween(0, doc.content.size, '\n', leafText).length;
     countCache.set(doc, total);
   }
-  const selected = selection.empty ? 0 : doc.textBetween(selection.from, selection.to, '\n', leafText).length;
+  // Selected table cells are one range each.
+  const selected = selection.empty ? 0
+    : selection.ranges.reduce((n, r) => n + doc.textBetween(r.$from.pos, r.$to.pos, '\n', leafText).length, 0);
   return { line: Math.max(1, line), col, selected, total };
 }

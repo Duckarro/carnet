@@ -118,7 +118,7 @@ function insertIntoProseMirror(pm, text) {
     return document.execCommand?.('insertText', false, text) || false;
   }
   const { from, to } = view.state.selection;
-  const deflt = () => view.state.tr.insertText(text, from, to);
+  const deflt = () => view.state.tr.insertText(text); // like a typed key: the selection knows how it is replaced
   // Same path as typed text: input rules, smart links, code block helpers… see it like a keystroke.
   const handled = view.someProp('handleTextInput', (f) => f(view, from, to, text, deflt));
   if (!handled) view.dispatch(deflt().scrollIntoView());

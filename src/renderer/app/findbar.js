@@ -31,8 +31,8 @@ function usable(ed) {
 const fmt = (n) => n.toLocaleString(getLocale());
 
 function selectedSingleLine(ed) {
-  const { from, to, empty } = ed.state.selection;
-  if (empty || to - from > 500) return '';
+  const { from, to, empty, ranges } = ed.state.selection;
+  if (empty || ranges.length > 1 || to - from > 500) return ''; // several table cells: no single text to look for
   const text = ed.state.doc.textBetween(from, to, '\n', '\n');
   return text && !text.includes('\n') ? text : '';
 }

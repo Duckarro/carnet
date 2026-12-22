@@ -894,7 +894,7 @@ button.set-row:active { background: var(--bg-subtle-pressed); }
   #app { position: static; display: block; }
   #workspace, #editors { display: block; overflow: visible; background: transparent; }
   .editor-host { position: static; overflow: visible; }
-  .editor-host > .carnet-doc { padding: 0; min-height: 0; }
+  .editor-host > .carnet-doc { padding: 0; min-height: 0; caret-color: transparent !important; }
   #editors.nowrap .editor-host > .carnet-doc { white-space: pre-wrap; width: auto; }
   .large-textarea { height: auto; overflow: visible; }
 }

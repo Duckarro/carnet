@@ -9,7 +9,7 @@
 //      merged runs of line breaks, which dropped the blank lines of the pasted text.
 //    Code blocks are untouched: ProseMirror pastes raw text there before calling the parser.
 //
-// 2) Structure elements (groups, dividers, code blocks) — `StructureClipboard` extension (registered by the
+// 2) Structure elements (groups, dividers, code blocks, tables) — `StructureClipboard` extension (registered by the
 //    Group bundle) and the helpers behind the « Copier / Couper le groupe | séparateur | bloc » menu items:
 //    - copyBlockAt(editor, pos, { cut }) puts ONE block on the clipboard as a real ProseMirror slice
 //      (text/html from the editor's own clipboard serializer + text/plain, one line per block), so Ctrl+V /
@@ -27,12 +27,21 @@
 //    - in a PLAIN document, pasting Carnet content that holds structure elements goes through PlainGuard's
 //      rich-mode confirmation (the paste is re-applied once the document is rich) instead of silently
 //      degrading to text. Any other paste in a plain document stays plain text (PlainGuard).
+//
+// 3) Tables (helpers in ext/tableClipboard.js):
+//    - selected cells are copied with their table around them, so its style follows; one selected cell is copied as
+//      its text. A selection running out of a table (or into one) copies whole rows;
+//    - HTML of other applications is cleaned before it is parsed (cleanPastedHTML);
+//    - cells and tab-separated text pasted in a table fill its cells (pasteIntoCells); elsewhere, cells give a table.
 import { Extension } from '@tiptap/core';
-import { Fragment, Slice } from '@tiptap/pm/model';
+import { DOMSerializer, Fragment, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
+import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { sliceToText } from '../serialize.js';
 import { getDocMode } from './plainGuard.js';
+import { crossesTableEdge, tableDepth } from './tableSelection.js';
+import { blocksSlice, cleanPastedHTML, closeTables, exportTableStyles, pasteIntoCells } from './tableClipboard.js';
 import { toast } from '../../ui/dialogs.js';
 import { icon } from '../../ui/icons.js';
 import { t } from '../../i18n.js';
@@ -42,6 +51,9 @@ export function clipboardTextSerializer(slice) {
   return sliceToText(slice);
 }
 
+// Text being pasted without HTML: read by handlePaste right after the parser below, when the caret is in a table.
+let pastedText = null;
+
 /**
  * @param {string} text
  * @param {import('@tiptap/pm/model').ResolvedPos} $context  where the text is pasted
@@ -49,6 +61,7 @@ export function clipboardTextSerializer(slice) {
  * @param {import('@tiptap/pm/view').EditorView} view
  */
 export function clipboardTextParser(text, $context, _plain, view) {
+  pastedText = String(text ?? '');
   const schema = view.state.schema;
   const paragraph = schema.nodes.paragraph;
   const marks = $context.marks();
@@ -63,12 +76,12 @@ export function clipboardTextParser(text, $context, _plain, view) {
 // ---------------------------------------------------------------------------------------------
 
 /** Node types copied / cut as whole elements. */
-export const STRUCTURE_NODE_TYPES = Object.freeze(['group', 'divider', 'codeBlock']);
+export const STRUCTURE_NODE_TYPES = Object.freeze(['group', 'divider', 'codeBlock', 'table']);
 const STRUCTURE = new Set(STRUCTURE_NODE_TYPES);
 
 export const structureClipboardKey = new PluginKey('carnetStructureClipboard');
 
-/** Does a fragment (recursively) hold a group, divider or code block? */
+/** Does a fragment (recursively) hold a group, divider, code block or table? */
 function fragmentHasStructure(fragment) {
   let found = false;
   fragment.descendants((node) => {
@@ -79,7 +92,7 @@ function fragmentHasStructure(fragment) {
   return found;
 }
 
-/** Does a slice hold a group, divider or code block? */
+/** Does a slice hold a group, divider, code block or table? */
 export function sliceHasStructure(slice) {
   return !!slice?.content && fragmentHasStructure(slice.content);
 }
@@ -205,6 +218,30 @@ export function blockClipboardItems(editor, pos, { copyLabel, cutLabel, remove =
 
 // ---- Ctrl+C / Ctrl+X on a selection covering whole elements -------------------------------------
 
+/** Outermost table around $p that `other` is not in: its depth, or 0. */
+function tableLeft($p, other) {
+  for (let d = 1; d <= $p.depth; d++) {
+    if ($p.node(d).type.name === 'table') return other < $p.before(d) || other > $p.after(d) ? d : 0;
+  }
+  return 0;
+}
+
+/** Boundary of the row holding $p, moved out of the merged cells crossing it: up (`dir` -1) or down (1). */
+function rowEdge($p, depth, dir) {
+  const table = $p.node(depth);
+  const map = TableMap.get(table);
+  let row = $p.index(depth) + (dir > 0 ? 1 : 0);
+  const crossed = (r) => {
+    if (r <= 0 || r >= map.height) return false;
+    for (let c = 0; c < map.width; c++) if (map.map[r * map.width + c] === map.map[(r - 1) * map.width + c]) return true;
+    return false;
+  };
+  while (crossed(row)) row += dir;
+  let pos = $p.start(depth);
+  for (let i = 0; i < row; i++) pos += table.child(i).nodeSize;
+  return pos;
+}
+
 /** Is $p at the very start of the content of its ancestor at depth d (first child all the way down)? */
 function atDeepStart($p, d) {
   for (let k = d; k < $p.depth; k++) if ($p.index(k) !== 0) return false;
@@ -224,6 +261,7 @@ function atDeepEnd($p, d) {
  * - a group selected from the start of its title to the end of its body → the group itself;
  * - a group selected from the start of its title into its body → from = before it (the group is kept,
  *   with the part of its body that was selected).
+ * - from inside a table to past its end, or from before a table into it → whole rows (`rows` is then true).
  * The outermost element qualifying on each side wins. A selection inside one divider title or one code
  * block stays a text copy.
  */
@@ -246,15 +284,47 @@ export function expandedCopyRange(selection) {
     const beforeStart = $from.pos < $to.start(d);
     if (beforeStart || (sameGroupWhole(d, $to, $from) && atDeepStart($from, d))) { to = $to.after(d); break; }
   }
+  let rows = false;
+  const fromTable = from === $from.pos ? tableLeft($from, $to.pos) : 0;
+  if (fromTable) { from = rowEdge($from, fromTable, -1); rows = true; }
+  const toTable = to === $to.pos ? tableLeft($to, $from.pos) : 0;
+  if (toTable) { to = rowEdge($to, toTable, 1); rows = true; }
   if (from === $from.pos && to === $to.pos) return null;
-  return { from, to };
+  return { from, to, rows };
+}
+
+/** Slice of the selected cells: their table with only them, or the content of a single cell. */
+export function cellsCopySlice(selection) {
+  const { content } = selection.content();
+  const table = selection.$anchorCell.node(-1);
+  const rows = content.firstChild.type === table.type ? content.firstChild.content : content;
+  if (rows.childCount === 1 && rows.firstChild.childCount === 1) return blocksSlice(rows.firstChild.firstChild.content);
+  return new Slice(Fragment.from(table.type.create(table.attrs, rows)), 1, 1);
+}
+
+/** Copy / cut of selected cells. Cutting empties them; the whole table goes when all of it was selected. */
+function copyCells(view, data, cut, editor) {
+  const { selection } = view.state;
+  const { html, text } = serializeSlice(view, cellsCopySlice(selection));
+  data.clearData();
+  data.setData('text/html', html);
+  data.setData('text/plain', text);
+  if (!cut) return;
+  const all = selection.isRowSelection() && selection.isColSelection();
+  if (all) editor.commands.deleteTable();
+  else editor.commands.clearTableCells();
 }
 
 /** copy / cut DOM events: whole elements (see expandedCopyRange); false = ProseMirror's default. */
-function handleCopyEvent(view, event, cut) {
+function handleCopyEvent(view, event, cut, editor) {
   const data = event.clipboardData;
   if (!data || (cut && !view.editable)) return false;
   const { state } = view;
+  if (state.selection instanceof CellSelection) {
+    try { copyCells(view, data, cut, editor); } catch (err) { console.error(err); return false; }
+    event.preventDefault();
+    return true;
+  }
   const range = expandedCopyRange(state.selection);
   if (!range) return false;
   let slice;
@@ -273,7 +343,9 @@ function handleCopyEvent(view, event, cut) {
   if (cut) {
     const tr = state.tr;
     const node = state.doc.nodeAt(range.from);
-    if (node && range.from + node.nodeSize === range.to && deleteBlockTr(tr, range.from, false)) {
+    if (range.rows) {
+      tr.deleteSelection().scrollIntoView(); // only what was selected: the rest of the rows stays
+    } else if (node && range.from + node.nodeSize === range.to && deleteBlockTr(tr, range.from, false)) {
       deleteBlockTr(tr, range.from, true);
     } else {
       tr.deleteRange(range.from, range.to);
@@ -359,6 +431,9 @@ export function unwrapPartialGroups(slice, schema) {
   return new Slice(content, openStart, openEnd);
 }
 
+/** Does a paste go in a table? A selection running out of one is deleted first, the caret staying where it began. */
+const pastesInTable = ({ selection }) => tableDepth(selection.$from) > 0;
+
 // ---- paste into a group title / divider title: never split the title --------------------------
 
 const TITLE_TYPES = new Set(['groupTitle', 'divider']);
@@ -436,17 +511,32 @@ export const StructureClipboard = Extension.create({
   priority: 1001,
 
   addProseMirrorPlugins() {
+    const { editor } = this;
+    const serializer = DOMSerializer.fromSchema(editor.schema);
     return [
       new Plugin({
         key: structureClipboardKey,
         props: {
           handleDOMEvents: {
-            copy: (view, event) => handleCopyEvent(view, event, false),
-            cut: (view, event) => handleCopyEvent(view, event, true),
+            copy: (view, event) => handleCopyEvent(view, event, false, editor),
+            cut: (view, event) => handleCopyEvent(view, event, true, editor),
+          },
+
+          clipboardSerializer: {
+            serializeFragment(fragment, options, target) {
+              const dom = serializer.serializeFragment(fragment, options, target);
+              try { exportTableStyles(dom); } catch (err) { console.error(err); }
+              return dom;
+            },
+          },
+
+          transformPastedHTML(html) {
+            pastedText = null;
+            try { return cleanPastedHTML(html); } catch (err) { console.error(err); return html; }
           },
 
           transformPasted(slice, view) {
-            try { return unwrapPartialGroups(slice, view.state.schema); } catch (err) {
+            try { return unwrapPartialGroups(closeTables(slice, pastesInTable(view.state)), view.state.schema); } catch (err) {
               console.error(err);
               return slice;
             }
@@ -455,7 +545,18 @@ export const StructureClipboard = Extension.create({
           // Plain document + Carnet (ProseMirror) content holding structure elements: dispatch the real paste;
           // PlainGuard cancels it, asks for the rich conversion and re-applies it (nothing pasted on « Annuler »).
           handlePaste(view, event, slice) {
+            const text = pastedText;
+            pastedText = null;
             if (!view.editable) return false;
+            if (pastesInTable(view.state) && getDocMode(view.state) === 'rich') {
+              try { return pasteIntoCells(view, slice, text); } catch (err) { console.error(err); return false; }
+            }
+            // Table (or another element) pasted over a selection running into a table: prosemirror-tables would put it
+            // in the cell the selection ends in.
+            if (crossesTableEdge(view.state.selection) && sliceHasStructure(slice)) {
+              view.dispatch(view.state.tr.replaceSelection(slice).setMeta('paste', true).setMeta('uiEvent', 'paste').scrollIntoView());
+              return true;
+            }
             // Rich document, caret in a group / divider title, block content: next to the title, never
             // splitting it (a group pasted there made two groups, a divider two dividers).
             if (getDocMode(view.state) === 'rich') {

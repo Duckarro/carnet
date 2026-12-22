@@ -3,7 +3,7 @@
 # Carnet
 
 Un bloc-notes pour Windows 11, proche du Bloc-notes officiel, avec la mise en forme en plus : gras, titres,
-listes, cases à cocher, blocs de code, textes masqués, surlignage, séparateurs et groupes repliables, liens et
+listes, cases à cocher, tableaux, blocs de code, textes masqués, surlignage, séparateurs et groupes repliables, liens et
 fichiers en boutons, correcteur orthographique français / anglais.
 
 *A Windows 11 notepad with Discord-style formatting. The interface is available in French and English.*

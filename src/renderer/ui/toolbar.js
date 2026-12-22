@@ -1,7 +1,7 @@
 // Formatting toolbar — lives in the menu row, Windows 11 Notepad style.
 //
 // createToolbar(container, { getEditor, onCommand })
-//   → { update(editor), setEnabled(bool), layout(), destroy(), openLinkDialog(), openFileLinkPicker(), openDividerDialog() }
+//   → { update(editor), setEnabled(bool), layout(), destroy(), openLinkDialog(), openFileLinkPicker(), openDividerDialog(), openTablePicker() }
 //   - getEditor(): current TipTap editor or null (large-file mode)
 //   - onCommand(id, { command, args, ok }): optional notification after every toolbar action
 //
@@ -26,6 +26,9 @@ import * as groupExt from '../editor/ext/group.js';
 import * as editorModule from '../editor/createEditor.js';
 import { t, onLanguageChange } from '../i18n.js';
 import { pickColor, getRecentColors } from './colorPicker.js';
+import { createTablePicker } from './tablePicker.js';
+import { TABLE_LIMITS, tableInfo } from '../editor/ext/table.js';
+import { tableContextItems } from '../editor/ext/tableMenu.js'; // used at run time only (import cycle)
 
 // UI language: every label below is French source text, translated with t() when it is shown (never cached),
 // and createToolbar re-applies its texts on onLanguageChange.
@@ -142,7 +145,7 @@ function escapeHtml(s) {
  * mark drawn inside it on the current color). `color`: a named highlight id, a '#rrggbb' custom color (shown
  * theme-tinted like in the document, styles/highlight.css), or null = the « Personnalisée… » rainbow disc.
  */
-function hlSwatch(color, { checked = false } = {}) {
+export function hlSwatch(color, { checked = false } = {}) {
   const check = checked ? icon('check', 12) : '';
   if (color == null) return '<span class="hl-swatch is-rainbow" aria-hidden="true"></span>';
   if (isCustomColor(color)) {
@@ -229,8 +232,9 @@ function closeFlyout({ restoreFocus = false } = {}) {
  * @param {() => HTMLElement[]} opts.items  focusable items for keyboard navigation
  * @param {'vertical'|'grid'} [opts.nav]
  * @param {HTMLElement} [opts.alignTo]  element whose box positions the flyout (defaults to anchor)
+ * @param {(e: KeyboardEvent) => boolean} [opts.onKeydown]  keys of a flyout that is not a menu; true = handled
  */
-function openFlyout(anchor, el, { focus, items, nav = 'vertical', onClose, alignTo = anchor } = {}) {
+function openFlyout(anchor, el, { focus, items, nav = 'vertical', onClose, alignTo = anchor, onKeydown } = {}) {
   closeFlyout();
   closeContextMenu();
   el.classList.add('tb-flyout');
@@ -268,6 +272,10 @@ function openFlyout(anchor, el, { focus, items, nav = 'vertical', onClose, align
         closeFlyout({ restoreFocus: el.contains(document.activeElement) });
         return;
       }
+      if (onKeydown) {
+        if (onKeydown(e)) { e.preventDefault(); e.stopPropagation(); }
+        return;
+      }
       if (e.key === 'Tab') { closeFlyout({ restoreFocus: el.contains(document.activeElement) }); e.preventDefault(); return; }
       const list = focusables();
       if (!list.length) return;
@@ -298,8 +306,8 @@ function openFlyout(anchor, el, { focus, items, nav = 'vertical', onClose, align
 }
 
 /**
- * Builds a dropdown menu: entries are { icon, label, shortcut, checked?, radio?, disabled?, title?, className?, run }
- * or 'separator'. Checked entries get the Fluent accent pill (the icon stays visible).
+ * Builds a dropdown menu: entries are { icon, label, shortcut, checked?, radio?, disabled?, title?, className?, run,
+ * flyout? (opens another flyout: chevron, → works too) } or 'separator'. Checked entries get the Fluent accent pill (the icon stays visible).
  */
 function buildMenu(entries, ariaLabel, extraClass = '') {
   const el = document.createElement('div');
@@ -326,11 +334,16 @@ function buildMenu(entries, ariaLabel, extraClass = '') {
     if (it.title) b.title = it.title;
     b.innerHTML = `<span class="tb-menu-icon">${it.icon ? icon(it.icon, MENU_ICON) : ''}</span>`
       + `<span class="tb-menu-label">${escapeHtml(it.label)}</span>`
-      + `<span class="tb-menu-shortcut">${escapeHtml(kbd(it.shortcut || ''))}</span>`;
+      + (it.flyout ? `<span class="tb-chevron">${icon('chevronRight', MENU_ICON)}</span>`
+        : `<span class="tb-menu-shortcut">${escapeHtml(kbd(it.shortcut || ''))}</span>`);
     b.addEventListener('click', () => {
       closeFlyout();
       try { it.run?.(); } catch (err) { console.error(err); }
     });
+    if (it.flyout) {
+      b.setAttribute('aria-haspopup', 'dialog');
+      b.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') { e.preventDefault(); b.click(); } });
+    }
     el.appendChild(b);
     buttons.push(b);
   });
@@ -761,7 +774,8 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
   function currentAlign(ed) {
     try {
       const sel = ed.state.selection;
-      const node = sel.node && sel.node.isTextblock ? sel.node : null;
+      let node = sel.node && sel.node.isTextblock ? sel.node : null;
+      if (sel.$anchorCell) sel.$anchorCell.nodeAfter.descendants((n) => { node ||= n.isTextblock ? n : null; return !node; });
       if (node) return ALIGNMENTS.some((a) => a.id === node.attrs.textAlign) ? node.attrs.textAlign : 'left';
       const { $from } = sel;
       for (let d = $from.depth; d >= 0; d -= 1) {
@@ -905,8 +919,8 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
 
   function selectedText(ed) {
     try {
-      const { from, to, empty } = ed.state.selection;
-      return empty ? '' : ed.state.doc.textBetween(from, to, '\n', '').trim();
+      const { ranges, empty } = ed.state.selection; // one range per selected table cell, in any order
+      return empty ? '' : [...ranges].sort((a, b) => a.$from.pos - b.$from.pos).map((r) => ed.state.doc.textBetween(r.$from.pos, r.$to.pos, '\n', '')).join('\n').trim();
     } catch { return ''; }
   }
 
@@ -1047,12 +1061,48 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
     return null;
   }
 
+  /** « Tableau » with the caret in a table: what can be done with it (same entries as a right click in the cell). */
+  function openTableMenu() {
+    const ed = usableEditor();
+    if (!ed) return;
+    const anchor = gInsert.el.hidden ? moreBtn : ddInsert.btn;
+    const r = anchor.getBoundingClientRect();
+    const items = tableContextItems(ed, null, { x: r.left, y: r.bottom + 2 });
+    if (items.length) showMenuAt(anchor, items);
+  }
+
+  /** « Tableau »: size grid under the « Insérer » button (or « … » when it is hidden). */
+  function openTablePicker() {
+    const ed = usableEditor();
+    if (!ed || !hasCommand(ed, 'insertTable')) return;
+    const picker = createTablePicker({
+      limits: TABLE_LIMITS,
+      onPick: (size) => { closeFlyout(); exec('table', 'insertTable', size); },
+    });
+    const anchor = gInsert.el.hidden ? moreBtn : ddInsert.btn;
+    openFlyout(anchor, picker.el, {
+      items: () => [],
+      onKeydown: picker.onKeydown,
+      // The picker took the focus: it goes back to the document, unless something else has it by now.
+      onClose: () => setTimeout(() => {
+        if (!destroyed && [null, document.body, anchor].includes(document.activeElement)) focusEditor();
+      }, 0),
+    });
+    picker.focus();
+  }
+
   // ---- "Insérer" dropdown ---------------------------------------------------------------------
   function insertEntries() {
     const ed = usableEditor();
     const hasPrompt = typeof dialogs.promptDialog === 'function';
     const canLink = !!ed && hasCommand(ed, 'insertSmartLink');
+    const inTable = !!ed && !!tableInfo(ed.state);
+    const canTable = inTable || (!!ed && canRun(ed, 'insertTable', { rows: 1, cols: 1 }));
     const out = [
+      {
+        icon: 'table', label: t('Tableau'), flyout: true, run: inTable ? openTableMenu : openTablePicker, disabled: !canTable,
+        title: ed && !canTable ? t('Impossible ici : placez le curseur dans une ligne de texte, hors d’un titre de groupe ou d’un bloc de code') : undefined,
+      },
       {
         icon: 'codeBlock', label: t('Bloc de code'), shortcut: SHORTCUTS.codeBlock, checked: isActive(ed, 'codeBlock'),
         disabled: !ed || !canRun(ed, 'toggleCodeBlock'), run: () => exec('codeBlock', 'toggleCodeBlock'),
@@ -1069,6 +1119,9 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
         disabled: !ed || !canRun(ed, 'wrapInGroup', { title: t('Groupe') }), run: () => exec('group', 'wrapInGroup', { title: t('Groupe') }),
       },
     ];
+    if (ed && canRun(ed, 'convertSelectionToTable')) {
+      out.splice(1, 0, { icon: 'tableConvert', label: t('Convertir en tableau'), run: () => exec('toTable', 'convertSelectionToTable') });
+    }
     const div = ed ? currentDivider(ed) : null;
     if (div && hasCommand(ed, 'toggleDividerCollapsed')) {
       out.push({
@@ -1092,7 +1145,7 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
   gInsert.el.appendChild(ddInsert.btn);
   controls.push({
     el: ddInsert.btn,
-    isEnabled: (ed) => ['toggleCodeBlock', 'insertDivider', 'wrapInGroup', 'insertSmartLink'].some((n) => hasCommand(ed, n)),
+    isEnabled: (ed) => ['insertTable', 'toggleCodeBlock', 'insertDivider', 'wrapInGroup', 'insertSmartLink'].some((n) => hasCommand(ed, n)),
   });
 
   // Labels are hidden in this order when the row gets too narrow: the alignment icon speaks for itself,
@@ -1111,10 +1164,14 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
   controls.push({ el: moreBtn, isEnabled: () => true });
   let hiddenGroups = [];
   bindMenu(moreBtn, () => {
+    // Consecutive submenus need no separator: the whole menu fits in the lowest window.
     const out = [];
+    let long = false;
     hiddenGroups.forEach((g, i) => {
-      if (i > 0) out.push('separator');
-      out.push(...g.menuItems());
+      const items = g.menuItems();
+      if (i > 0 && (long || items.length > 1)) out.push('separator');
+      out.push(...items);
+      long = items.length > 1;
     });
     return out;
   });
@@ -1323,7 +1380,7 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
 
     syncHighlightSwatch();
     ddText.btn.title = t('Mise en forme (masqué, code en ligne, effacer)');
-    ddInsert.btn.title = t('Insérer (bloc de code, séparateur, groupe, lien, fichier)');
+    ddInsert.btn.title = t('Insérer (tableau, bloc de code, séparateur, groupe, lien, fichier)');
 
     if (!usable && activeFlyout && container.contains(activeFlyout.anchor)) closeFlyout();
     refreshRoving();
@@ -1375,6 +1432,7 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
     openFileLinkPicker: () => pickFilesFlow(),
     openPathDialog: () => insertPathFlow(),
     openDividerDialog: () => insertDividerFlow(),
+    openTablePicker,
     /** Current compact level (number of dropdown labels hidden) and overflowed group ids — for tests. */
     _layoutState: () => ({ compactLevel, hidden: hiddenGroups.map((g) => g.id) }),
   };

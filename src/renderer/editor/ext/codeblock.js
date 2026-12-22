@@ -4,6 +4,7 @@
 import { mergeAttributes, textblockTypeInputRule } from '@tiptap/core';
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight';
 import { Plugin, PluginKey, Selection, TextSelection, NodeSelection } from '@tiptap/pm/state';
+import { CellSelection } from '@tiptap/pm/tables';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { createLowlight, common } from 'lowlight';
 import hljsCore from 'highlight.js/lib/core';
@@ -69,6 +70,7 @@ import odin from 'highlight.js/lib/languages/odin';
 import { showContextMenu } from '../../ui/contextMenu.js';
 import * as iconsModule from '../../ui/icons.js';
 import { blockClipboardItems, copyBlockAt } from './clipboard.js';
+import { changeCells, everyCell } from './table.js'; // used at run time only (import cycle)
 import { t, tp, getLocale, onLanguageChange } from '../../i18n.js';
 
 /* ------------------------------------------------------------------------------------------------
@@ -1300,6 +1302,18 @@ export const SmartCodeBlock = CodeBlockLowlight.extend({
     const toCodeBlock = (attributes) => ({ state, tr, dispatch, commands }) => {
       const type = state.schema.nodes[typeName];
       const language = canonicalLanguage(attributes?.language);
+      if (tr.selection instanceof CellSelection) {
+        // Selected cells: each one becomes one block of code, a line per line of text.
+        if (dispatch) {
+          changeCells(tr, (cell) => {
+            const lines = [];
+            cell.descendants((node) => { if (node.isTextblock) lines.push(textblockText(node)); return !node.isTextblock; });
+            const text = lines.join('\n');
+            return type.create({ language }, text ? state.schema.text(text) : null);
+          });
+        }
+        return true;
+      }
       const { $from, $to } = state.selection;
       const range = $from.blockRange($to);
       if (range && range.endIndex - range.startIndex > 1) {
@@ -1339,6 +1353,11 @@ export const SmartCodeBlock = CodeBlockLowlight.extend({
 
       toggleCodeBlock: (attributes) => (props) => {
         const { state, tr, dispatch, commands } = props;
+        if (tr.selection instanceof CellSelection && everyCell(tr, (node) => node.type.name === typeName)) {
+          const toLines = (node) => node.textContent.split('\n')
+            .map((l) => state.schema.nodes.paragraph.create(null, l ? state.schema.text(l) : null));
+          return !dispatch || changeCells(tr, (cell) => cell.content.content.flatMap(toLines));
+        }
         const found = findCodeBlock(state, typeName);
         if (!found) {
           const { $from } = state.selection;

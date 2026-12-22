@@ -12,6 +12,7 @@ import { closeHistory } from '@tiptap/pm/history';
 import { icon } from '../../ui/icons.js';
 import { findCollapsibleAt, moveSelectionOutOfHiddenSections } from './divider.js';
 import { StructureClipboard, blockClipboardItems, deleteBlockTr } from './clipboard.js';
+import { tableDepth } from './tableSelection.js';
 import { t, tp, onLanguageChange } from '../../i18n.js';
 
 export const DEFAULT_GROUP_TITLE = 'Groupe';
@@ -138,6 +139,7 @@ export function wrapInGroupTr(tr, title, dispatch = true) {
   const titleNode = t.title.create(null, text ? schema.text(text) : null);
   const sel = tr.selection;
   const { $from, $to } = sel;
+  const table = tableDepth($from); // a cell holds no group, at any depth: the table is wrapped
 
   const finish = (start) => {
     tr.setSelection(TextSelection.create(tr.doc, start + 2, start + 2 + text.length));
@@ -145,7 +147,7 @@ export function wrapInGroupTr(tr, title, dispatch = true) {
     return true;
   };
 
-  if (sel.empty && $from.parent.type === t.paragraph && $from.parent.content.size === 0 && $from.depth > 0) {
+  if (!table && sel.empty && $from.parent.type === t.paragraph && $from.parent.content.size === 0 && $from.depth > 0) {
     const depth = $from.depth;
     const parent = $from.node(depth - 1);
     const index = $from.index(depth - 1);
@@ -157,7 +159,7 @@ export function wrapInGroupTr(tr, title, dispatch = true) {
     }
   }
 
-  const startDepth = $from.depth - ($from.parent.inlineContent || $from.pos === $to.pos ? 1 : 0);
+  const startDepth = table ? table - 1 : $from.depth - ($from.parent.inlineContent || $from.pos === $to.pos ? 1 : 0);
   for (let d = startDepth; d >= 0; d--) {
     if ($to.pos > $from.end(d)) continue;
     const range = new NodeRange($from, $to, d);

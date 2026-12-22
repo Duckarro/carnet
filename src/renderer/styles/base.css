@@ -169,6 +169,8 @@ button { cursor: default; }
   z-index: 10000;
   min-width: 200px;
   max-width: 360px;
+  max-height: calc(100vh - 8px); /* low window: the menu scrolls */
+  overflow: hidden auto;
   padding: 4px;
   background: var(--bg-layer);
   border: 1px solid var(--border-strong);

@@ -1,0 +1,14 @@
+/* Printed tables (page size decides the width; see table.css for the screen). */
+@media print {
+  /* A table wider than the page would be cut: its columns shrink instead, keeping their proportions as far as the text allows. */
+  .carnet-doc .table-wrap { margin: 0.45em 0; }
+  .carnet-doc .carnet-table { min-width: 0 !important; max-width: 100% !important; }
+  .carnet-doc .carnet-table[data-full-width='false'] { table-layout: auto !important; }
+  .carnet-doc .carnet-table :is(td, th) {
+    position: static; /* a positioned cell paints its fill over the shared borders */
+    overflow-wrap: anywhere;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .carnet-doc .carnet-table tr:first-child { break-after: avoid; } /* no header alone at the bottom of a page */
+}

@@ -3,7 +3,7 @@ import { showMenuAt, showContextMenu, closeContextMenu } from '../ui/contextMenu
 import { getSetting, setSetting } from './settings.js';
 import { state, activeTab, getEditor } from './state.js';
 import * as docs from './documents.js';
-import { runCommand, docHasCollapsibles, ZOOM_MIN, ZOOM_MAX } from './commands.js';
+import { runCommand, docHasCollapsibles, selectionToText, ZOOM_MIN, ZOOM_MAX } from './commands.js';
 import { basename, dirname, ic, tc } from './util.js';
 import { bridge } from '../bridge.js';
 import { toast } from '../ui/dialogs.js';
@@ -15,6 +15,7 @@ import * as groupExt from '../editor/ext/group.js';
 import * as spoilerExt from '../editor/ext/spoiler.js';
 import * as codeBlockExt from '../editor/ext/codeblock.js';
 import { renumberContextItems } from '../editor/ext/renumber.js';
+import { tableContextItems, convertToTableItems, keepCellSelection } from '../editor/ext/tableMenu.js';
 import { spellErrorAt, spellLanguage, forgetWord } from '../editor/ext/spellcheck.js';
 import { rankSuggestions } from '../editor/spellRank.js';
 import { getLastHighlightColor } from '../editor/createEditor.js';
@@ -33,8 +34,7 @@ function selectionInfo() {
   }
   const ed = tab.editor;
   if (!ed) return { tab, hasSel: false, text: '' };
-  const { from, to, empty } = ed.state.selection;
-  return { tab, hasSel: !empty, text: empty ? '' : ed.state.doc.textBetween(from, to, '\n', ' ') };
+  return { tab, hasSel: !ed.state.selection.empty, text: selectionToText(ed) };
 }
 
 function can(ed, name) {
@@ -333,8 +333,18 @@ function pushBlock(items, block) {
   items.push(...block);
 }
 
+// Height of a flyout row / separator / frame (base.css .ctx-item, .ctx-sep, .ctx-menu).
+const ROW_PX = 32;
+const SEP_PX = 9;
+const FRAME_PX = 10;
+const menuHeight = (items) => items.reduce((h, it) => h + (it === 'separator' ? SEP_PX : ROW_PX), FRAME_PX);
+
+/** A whole block as one entry with a submenu ([] stays []). */
+const folded = (label, iconName, block) => (block.length ? [{ label, icon: ico(iconName), submenu: block }] : []);
+
 /**
- * Items of the document context menu.
+ * Items of the document context menu. In a table cell the table's own block takes most of the room: the code block,
+ * the group and the formatting are then submenus, and so is the table block when the window is too low for the rest.
  * @param spell misspelled word under the pointer, from spellAt() (or null)
  * @param ctx   { target, x, y } of the contextmenu event (divider / group items need the clicked element;
  *              target null = menu opened from the keyboard: they then use the selection)
@@ -359,22 +369,36 @@ export function editorContextItems(spell = null, ctx = null) {
   );
   items.push(...clip);
 
-  if (ed) pushBlock(items, extItems(renumberContextItems, ed, ctx));
+  if (ed) pushBlock(items, [...extItems(renumberContextItems, ed, ctx), ...extItems(convertToTableItems, ed, ctx)]);
 
-  // Structure: the code block / divider / group under the pointer, innermost first (each provider returns []
+  const table = ed && ctx ? extItems(tableContextItems, ed, ctx) : [];
+  const inTable = table.length > 0;
+
+  // Structure: the code block / table / divider / group under the pointer, innermost first (each provider returns []
   // when not applicable).
   let onDivider = false;
+  let tableAt = -1;
+  const around = []; // in a table: the submenus of the other blocks
   if (ed && ctx) {
-    pushBlock(items, extItems(codeBlockExt.codeBlockContextItems, ed, ctx));
-    const dividerBlock = extItems(dividerExt.dividerContextItems, ed, ctx);
-    onDivider = dividerBlock.length > 0;
-    pushBlock(items, dividerBlock);
-    pushBlock(items, extItems(groupExt.groupContextItems, ed, ctx));
+    const code = extItems(codeBlockExt.codeBlockContextItems, ed, ctx);
+    const group = extItems(groupExt.groupContextItems, ed, ctx);
+    if (inTable) {
+      pushBlock(items, table);
+      tableAt = items.length - table.length;
+      around.push(...folded(t('Bloc de code'), 'codeBlock', code), ...folded(t('Groupe'), 'group', group));
+    } else {
+      pushBlock(items, code);
+      const dividerBlock = extItems(dividerExt.dividerContextItems, ed, ctx);
+      onDivider = dividerBlock.length > 0;
+      pushBlock(items, dividerBlock);
+      pushBlock(items, group);
+    }
   }
 
   // The spoiler under the pointer (or holding the selection): « Masquer » / « Révéler » / « Retirer le masquage »,
   // just above the formatting block. Not on a divider (its title takes no marks).
-  if (ed && ctx && !onDivider) pushBlock(items, extItems(spoilerExt.spoilerContextItems, ed, ctx));
+  const spoiler = ed && ctx && !onDivider ? extItems(spoilerExt.spoilerContextItems, ed, ctx) : [];
+  if (!inTable) pushBlock(items, spoiler);
 
   // Formatting (not on a divider: its title takes no marks).
   if (ed && !onDivider) {
@@ -405,19 +429,26 @@ export function editorContextItems(spell = null, ctx = null) {
         action: run((c) => (on ? c.unsetHighlight() : c.setHighlight({ color }))),
       });
     }
-    pushBlock(items, fmt);
+    if (inTable) {
+      const format = [...spoiler];
+      pushBlock(format, fmt);
+      around.push(...folded(t('Mise en forme'), 'textFormat', format));
+    } else pushBlock(items, fmt);
   }
+  pushBlock(items, around);
 
   if (hasSel && text.trim()) {
-    const term = text.split('\n')[0].slice(0, 200);
+    const term = text.split('\n').find((s) => s.trim()).slice(0, 200);
     pushBlock(items, [{ label: t('Rechercher « {text} »', { text: truncate(term) }), icon: ico('search'), action: cmd('find', term) }]);
   }
+  if (inTable && menuHeight(items) > window.innerHeight - 8) items.splice(tableAt, table.length, ...folded(t('Tableau'), 'table', table));
   return items;
 }
 
 /** Right-click on the document area (smart links / code headers stop propagation themselves). */
 export function installEditorContextMenu(editorsEl) {
   let seq = 0;
+  editorsEl.addEventListener('mousedown', (e) => keepCellSelection(activeTab()?.editor, e), true);
   const show = (x, y, spell, target) => {
     // Suggestions are drawn in bold (item.strong), like Word / Notepad.
     const items = editorContextItems(spell, { target, x, y });

@@ -1,0 +1,192 @@
+/* Tables (ext/table.js) and the tools drawn over them (ext/tableHandles.js, end of this file).
+   <div class="table-wrap"> <table class="carnet-table" data-borders [data-striped data-full-width style="--table-border:#…"]>
+     <colgroup> <tbody> <tr> <td|th [data-bg data-valign colspan rowspan] class="selectedCell?"> </table>
+     <div class="table-resizer"> </div>
+   Column and table widths are inline styles written by the node view (px at 100 % × --zoom). */
+
+.carnet-doc .table-wrap {
+  position: relative;
+  margin: max(0.75em, 10px) 0 1.3em; /* room for the column grip above and the « + » strip below */
+  overflow: auto hidden; /* a table wider than the text scrolls on its own */
+}
+.carnet-doc .group .table-wrap { margin-right: 0.6em; } /* the « + » strip stays inside the frame of the group */
+
+.carnet-doc .carnet-table {
+  --table-line: var(--table-border, color-mix(in srgb, var(--text) 22%, transparent));
+  border-collapse: collapse;
+  max-width: none;
+  margin: 0;
+}
+.carnet-doc .carnet-table[data-full-width='false'] { max-width: 100%; }
+/* Natural width, no width stored: the columns follow their text, but an empty one can still be seen and clicked. */
+.carnet-doc .carnet-table.is-loose :is(td, th) { min-width: calc(80px * var(--zoom, 1)); }
+
+.carnet-doc .carnet-table :is(td, th) {
+  position: relative;
+  box-sizing: border-box;
+  padding: 0.3em 0.55em;
+  border: 0 solid var(--table-line);
+  font-weight: inherit;
+  text-align: left;
+  vertical-align: top;
+  background-clip: padding-box;
+}
+.carnet-doc .carnet-table th {
+  font-weight: 600;
+  background-color: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.carnet-doc .carnet-table [data-valign='middle'] { vertical-align: middle; }
+.carnet-doc .carnet-table [data-valign='bottom'] { vertical-align: bottom; }
+.carnet-doc .carnet-table :is(td, th) > :first-child { margin-top: 0; }
+.carnet-doc .carnet-table :is(td, th) > :last-child { margin-bottom: 0; }
+/* « Retour automatique » off: the document is as wide as its longest line, a table stays as wide as the window. */
+#editors.nowrap .carnet-doc .table-wrap { contain: inline-size; max-width: calc(100vw - 80px); }
+/* Cells always wrap, also with « Retour automatique à la ligne » off. */
+#editors.nowrap .carnet-doc .carnet-table :is(td, th) { white-space: break-spaces; overflow-wrap: break-word; }
+
+/* ---------------------------------------------------------------- borders */
+.carnet-doc .carnet-table[data-borders='all'] :is(td, th) { border-width: 1px; }
+.carnet-doc .carnet-table[data-borders='horizontal'] :is(td, th) { border-width: 1px 0; }
+.carnet-doc .carnet-table[data-borders='outer'] { border: 1px solid var(--table-line); }
+
+/* ---------------------------------------------------------------- fills (a cell's own color wins over stripes) */
+.carnet-doc .carnet-table[data-striped] > tbody > tr:nth-child(even) > td:not([data-bg]) {
+  background-color: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.carnet-doc .carnet-table > tbody > tr > [data-bg='yellow'] { background-color: var(--highlight-yellow); }
+.carnet-doc .carnet-table > tbody > tr > [data-bg='green'] { background-color: var(--highlight-green); }
+.carnet-doc .carnet-table > tbody > tr > [data-bg='blue'] { background-color: var(--highlight-blue); }
+.carnet-doc .carnet-table > tbody > tr > [data-bg='pink'] { background-color: var(--highlight-pink); }
+.carnet-doc .carnet-table > tbody > tr > [data-bg='purple'] { background-color: var(--highlight-purple); }
+.carnet-doc .carnet-table > tbody > tr > [data-bg='orange'] { background-color: var(--highlight-orange); }
+.carnet-doc .carnet-table > tbody > tr > [data-bg='custom'] { background-color: var(--hl-bg); }
+
+/* ---------------------------------------------------------------- selected cells, column resizing */
+.carnet-doc .carnet-table .selectedCell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--selection-bg);
+  pointer-events: none;
+}
+.carnet-doc .table-wrap.is-col-resize { cursor: col-resize; }
+.carnet-doc .table-resizer {
+  position: absolute;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+  animation: tt-in 100ms ease-out;
+}
+.carnet-doc .table-resizer.is-dragging { width: 3px; margin-left: -2px; }
+.carnet-doc .table-resizer[hidden] { display: none; }
+
+/* ---------------------------------------------------------------- tools (ext/tableHandles.js)
+   <div class="table-tools" data-mode="hover|caret|drag"> in .editor-host, next to the document
+     .tt-grip.tt-row / .tt-col   18 px deep hit areas, 13 px outside the table (.is-small: 12 and 9 px); a thin bar on the edge of the table while
+                                 typing (caret), a small button with the drag dots when the pointer is on the table
+     .tt-add                     « + » strips
+     .tt-band / .tt-drop         dragged row or column / where it lands
+   Lengths and positions are inline (px in the scrolled content). */
+.table-tools {
+  --tt-strip: clamp(9px, calc(var(--editor-size) * var(--zoom) * 0.95), 18px); /* fits the bottom margin of the table */
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 2;
+  cursor: default;
+}
+.table-tools button {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: default;
+  animation: tt-in 100ms ease-out;
+}
+@keyframes tt-in { from { opacity: 0; } }
+
+.tt-grip {
+  z-index: 1;
+  touch-action: none;
+  color: var(--text-secondary);
+}
+.tt-grip::before {
+  content: '';
+  position: absolute;
+  border-radius: var(--radius-sm);
+  background: var(--bg-layer);
+  box-shadow: 0 0 0 1px var(--border-strong), 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.tt-row::before { inset: 0 1px 0 2px; }
+.tt-col::before { inset: 2px 0 1px; }
+.tt-grip svg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.tt-col svg { rotate: 90deg; }
+.tt-grip:hover { color: var(--text); }
+.tt-grip:hover::before { background: linear-gradient(var(--bg-subtle-hover), var(--bg-subtle-hover)), var(--bg-layer); }
+.tt-grip.is-active { color: var(--text-on-accent); }
+.tt-grip.is-active::before { background: var(--accent); box-shadow: none; }
+.tt-grip.is-active:hover::before { background: var(--accent-hover); }
+
+/* The caret is in the table, the pointer elsewhere: only a bar on the edge. */
+.table-tools[data-mode='caret'] .tt-grip svg { display: none; }
+.table-tools[data-mode='caret'] .tt-grip::before { background: var(--text-tertiary); box-shadow: none; border-radius: 2px; }
+.table-tools[data-mode='caret'] .tt-grip.is-active::before { background: var(--accent); }
+.table-tools[data-mode='caret'] .tt-row::before { inset: 0 3.5px 0 11.5px; }
+.table-tools[data-mode='caret'] .tt-col::before { inset: 11.5px 0 3.5px; }
+
+/* Small text (zoomed out): shallower grips, so that they cover neither the line above nor the text of the cell. */
+.table-tools.is-small .tt-grip svg { width: 10px; height: 10px; }
+.table-tools.is-small[data-mode='caret'] .tt-row::before { inset: 0 1.5px 0 7.5px; }
+.table-tools.is-small[data-mode='caret'] .tt-col::before { inset: 7.5px 0 1.5px; }
+
+.tt-add {
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+}
+.tt-add-col { width: var(--tt-strip); }
+.tt-add-row { height: var(--tt-strip); }
+.table-tools[data-mode='hover'] .tt-add { background: var(--bg-subtle-hover); }
+.table-tools .tt-add:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-text); }
+.table-tools .tt-add:active { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.tt-add svg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(14px, var(--tt-strip));
+  height: min(14px, var(--tt-strip));
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.tt-add-col svg { top: var(--tt-middle, 50%); } /* middle of the visible part of a long table */
+.tt-add-row svg { left: var(--tt-middle, 50%); }
+
+.table-tools.is-dragging .tt-grip { cursor: grabbing; }
+.tt-band, .tt-drop { position: absolute; pointer-events: none; }
+.tt-band { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.tt-drop { background: var(--accent); border-radius: 1.5px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .table-tools button, .carnet-doc .table-resizer { animation: none; }
+}
+@media (forced-colors: active) {
+  .tt-grip::before, .tt-add { outline: 1px solid ButtonText; }
+  .tt-grip.is-active::before, .tt-drop { background: Highlight; forced-color-adjust: none; }
+}
+
+@media print {
+  .table-tools { display: none !important; }
+  .carnet-doc .table-wrap { overflow: visible; }
+  .carnet-doc .carnet-table tr { break-inside: avoid; }
+  .carnet-doc .carnet-table .selectedCell::after,
+  .carnet-doc .table-resizer { display: none; }
+}

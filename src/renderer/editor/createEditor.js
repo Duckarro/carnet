@@ -18,6 +18,8 @@ import { PlainGuard } from './ext/plainGuard.js';
 import { Search } from './ext/search.js';
 import { TextAlign } from './ext/textAlign.js';
 import { CarnetTaskItem, CarnetTaskList } from './ext/checklist.js';
+import { TableKit, repairTables } from './ext/table.js';
+import { TableHandles } from './ext/tableHandles.js';
 import { EnterKeys } from './ext/enterKeys.js';
 import { clipboardTextParser, clipboardTextSerializer } from './ext/clipboard.js';
 import { t } from '../i18n.js';
@@ -171,6 +173,8 @@ function buildExtensions({ mode = 'plain', onNeedsRich } = {}) {
     TextAlign,
     CarnetTaskList,
     CarnetTaskItem,
+    ...TableKit,
+    TableHandles,
     PlainGuard.configure({ mode, onNeedsRich: (retry) => onNeedsRich?.(retry) }),
     Search,
     StyleKeys,
@@ -202,6 +206,7 @@ const errInvalidContent = () => t('Le document est endommagé ou contient des é
  *
  * Throws an Error (message in the UI language) when `content` (PM JSON) does not fit the schema: TipTap would otherwise
  * silently replace it with an empty document, which a later save would write over the file.
+ * Malformed tables (overlapping merged cells, missing cells, invalid attributes) are repaired first.
  * The returned editor is already normalized (trailing paragraph…), so its first state can serve
  * as the clean baseline.
  */
@@ -209,10 +214,13 @@ export function createEditor({
   element, content = null, mode = 'plain', onUpdate, onSelectionUpdate, onNeedsRich,
   markdownShortcuts = true,
 }) {
-  const initial = content ?? { type: 'doc', content: [{ type: 'paragraph' }] };
+  let initial = content ?? { type: 'doc', content: [{ type: 'paragraph' }] };
   if (initial && typeof initial === 'object') {
     try {
-      getCarnetSchema().nodeFromJSON(initial).check();
+      const doc = getCarnetSchema().nodeFromJSON(initial);
+      const repaired = repairTables(doc);
+      repaired.check();
+      if (repaired !== doc) initial = repaired.toJSON();
     } catch (err) {
       console.warn('[carnet] invalid document content', err);
       throw new Error(errInvalidContent());

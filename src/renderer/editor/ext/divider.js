@@ -14,6 +14,7 @@ import { closeHistory } from '@tiptap/pm/history';
 import { icon } from '../../ui/icons.js';
 import { pickColor } from '../../ui/colorPicker.js';
 import { blockClipboardItems } from './clipboard.js';
+import { tableDepth } from './tableSelection.js';
 import { t, tp, onLanguageChange } from '../../i18n.js';
 import { tc } from '../../app/util.js';
 
@@ -214,9 +215,10 @@ export function insertDividerTr(tr, { title = '', focusTitle = false } = {}, dis
   const divider = dividerType.create(null, text ? schema.text(text) : null);
   const pair = Fragment.fromArray([divider, paragraph.create()]);
   const { $from, $to } = tr.selection;
+  const table = tableDepth($to); // a cell holds no divider, at any depth: it goes after the table
 
   // 1) Caret in an empty paragraph → replace it.
-  if (tr.selection.empty && $from.parent.type === paragraph && $from.parent.content.size === 0 && $from.depth > 0) {
+  if (!table && tr.selection.empty && $from.parent.type === paragraph && $from.parent.content.size === 0 && $from.depth > 0) {
     const depth = $from.depth;
     const parent = $from.node(depth - 1);
     const index = $from.index(depth - 1);
@@ -233,8 +235,8 @@ export function insertDividerTr(tr, { title = '', focusTitle = false } = {}, dis
 
   // 2) After the block holding the end of the selection, at the deepest level that accepts it.
   const candidates = [];
-  if (!$to.parent.isTextblock) candidates.push({ parent: $to.parent, index: $to.index(), pos: $to.pos });
-  for (let d = $to.depth; d >= 1; d--) {
+  if (!table && !$to.parent.isTextblock) candidates.push({ parent: $to.parent, index: $to.index(), pos: $to.pos });
+  for (let d = table || $to.depth; d >= 1; d--) {
     candidates.push({ parent: $to.node(d - 1), index: $to.index(d - 1) + 1, pos: $to.after(d) });
   }
   for (const { parent, index, pos } of candidates) {

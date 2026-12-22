@@ -9,6 +9,7 @@
 // so it can be unit-tested in node.
 import { APP_VERSION } from '../version.js';
 import { tokenizeInline } from './ext/smartlink.js';
+import { repairTables } from './ext/table.js'; // used at run time only (import cycle)
 import { t } from '../i18n.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -150,6 +151,75 @@ function prefixLines(lines, first, rest) {
   return lines;
 }
 
+// ---- Tables -------------------------------------------------------------------------------------
+
+const isTableRow = (node) => node.type.name === 'tableRow';
+const isTableCell = (node) => node.type.name === 'tableCell' || node.type.name === 'tableHeader';
+const boundedSpan = (n) => (n >= 1 ? Math.min(Math.floor(n), 1000) : 1);
+
+/**
+ * Children of a container, with loose rows (copied cells) and loose cells grouped: calls `table(rows)` for a table or a
+ * run of rows, `block(node)` for anything else.
+ */
+function forEachBlock(node, { table, block }) {
+  let rows = null;
+  const flush = () => { if (rows) table(rows); rows = null; };
+  node.forEach((child) => {
+    if (isTableRow(child)) { (rows ??= []).push(child); return; }
+    flush();
+    if (child.type.name === 'table') table(child.content.content);
+    else block(child);
+  });
+  flush();
+}
+
+/** Rows on a grid: every line has one entry per column, null where a merged cell runs through. */
+function tableGrid(rows) {
+  const covered = []; // column -> rows still covered by a merged cell above
+  return rows.map((row) => {
+    const line = [];
+    const skip = () => {
+      while (covered[line.length] > 0) { covered[line.length]--; line.push(null); }
+    };
+    row.forEach((cell) => {
+      skip();
+      const below = boundedSpan(cell.attrs?.rowspan) - 1;
+      for (let i = boundedSpan(cell.attrs?.colspan); i > 0; i--) {
+        covered[line.length] = below;
+        line.push(cell);
+        cell = null;
+      }
+    });
+    skip();
+    return line;
+  });
+}
+
+/** The only cell of a table (array of rows), or null when there are several. */
+function onlyCell(rows) {
+  return rows.length === 1 && rows[0].childCount === 1 && isTableCell(rows[0].firstChild) ? rows[0].firstChild : null;
+}
+
+/** Text of a cell on one line (blocks and line breaks -> a space). `boxes`: check list items keep "[x] ". */
+function cellLine(cell, boxes) {
+  const parts = [];
+  let box = '';
+  cell.descendants((node) => {
+    if (node.type.name === 'taskItem' && boxes) box = node.attrs?.checked ? '[x] ' : '[ ] ';
+    if (!node.isTextblock) return true;
+    const text = box + inlineText(node);
+    box = '';
+    if (text) parts.push(text);
+    return false;
+  });
+  return parts.join(' ').replace(/[\t\r\n]+/g, ' ');
+}
+
+/** One line per row, cells separated by tabs: pastes into a spreadsheet. */
+function tableTextLines(rows, boxes) {
+  return tableGrid(rows).map((line) => line.map((cell) => (cell ? cellLine(cell, boxes) : '')).join('\t'));
+}
+
 /** Readable text lines of one block node (rich documents). */
 function blockTextLines(node) {
   const name = node.type.name;
@@ -191,6 +261,8 @@ function blockTextLines(node) {
         if (child.type.name === 'groupTitle') {
           const title = inlineText(child);
           if (title.trim()) out.push(...title.split('\n'));
+        } else if (child.type.name === 'table') {
+          for (const line of tableTextLines(child.content.content, true)) out.push(line);
         } else {
           out.push(...blockTextLines(child));
         }
@@ -209,16 +281,17 @@ function blockTextLines(node) {
 
 function childrenTextLines(node) {
   const out = [];
-  node.forEach((child) => {
-    const lines = blockTextLines(child);
-    for (let i = 0; i < lines.length; i++) out.push(lines[i]);
+  const add = (lines) => { for (let i = 0; i < lines.length; i++) out.push(lines[i]); };
+  forEachBlock(node, {
+    table: (rows) => add(tableTextLines(rows, true)),
+    block: (child) => add(blockTextLines(child)),
   });
   return out;
 }
 
 /**
  * PM doc -> text with '\n' line endings. Plain docs are exact (lines = paragraphs); rich docs give
- * readable text (list markers, "> " quotes, "── titre ──" dividers, group titles…).
+ * readable text (list markers, "> " quotes, "── titre ──" dividers, group titles, tables as tab-separated lines…).
  */
 export function docToText(doc) {
   if (!doc) return '';
@@ -236,7 +309,8 @@ export function docToText(doc) {
  * (ProseMirror's default puts a blank line between paragraphs), so a copy of a plain document pasted
  * back — or into Notepad, Discord… — gives exactly the same lines. Code blocks keep their own line
  * breaks, smart links give their source text, hard breaks '\n'; a divider copied whole gives
- * "── titre ──" (as in docToText). List items / quotes give their text, one line per paragraph.
+ * "── titre ──" (as in docToText). List items / quotes give their text, one line per paragraph. Tables and
+ * selected cells give one line per row, cells separated by tabs; a single cell gives its own lines.
  * @param {import('@tiptap/pm/model').Slice} slice
  */
 export function sliceToText(slice) {
@@ -250,8 +324,15 @@ export function sliceToText(slice) {
   // openStart / openEnd: how deep the first / last node chain of this fragment is cut open.
   const walk = (fragment, openStart, openEnd) => {
     const n = fragment.childCount;
+    let rows = null; // rows found outside a table (selected cells)
+    const flushRows = () => {
+      if (rows) addTable(rows);
+      rows = null;
+    };
     for (let i = 0; i < n; i++) {
       const node = fragment.child(i);
+      if (isTableRow(node)) { flushInline(); (rows ??= []).push(node); continue; }
+      flushRows();
       const oS = i === 0 ? openStart : 0;
       const oE = i === n - 1 ? openEnd : 0;
       if (node.isInline) {
@@ -264,7 +345,9 @@ export function sliceToText(slice) {
         continue;
       }
       flushInline();
-      if (node.isTextblock) {
+      if (node.type.name === 'table') {
+        addTable(node.content.content);
+      } else if (node.isTextblock) {
         const text = inlineText(node);
         // an untitled group copied whole gives no blank first line (as in docToText)
         if (node.type.name === 'groupTitle' && !text.trim() && !oS && !oE) continue;
@@ -276,6 +359,12 @@ export function sliceToText(slice) {
         walk(node.content, oS ? oS - 1 : 0, oE ? oE - 1 : 0);
       }
     }
+    flushRows();
+  };
+  const addTable = (tableRows) => {
+    const cell = onlyCell(tableRows);
+    if (cell) walk(cell.content, 0, 0);
+    else for (const line of tableTextLines(tableRows, false)) lines.push(line);
   };
   walk(slice.content, slice.openStart, slice.openEnd);
   flushInline();
@@ -318,7 +407,8 @@ export function serializeCarnet(docJSON, meta = {}) {
  * Parses a `.carnet` file. Throws an `Error` with a message in the UI language when the file is invalid.
  * An empty (or whitespace-only) file is accepted as an empty document.
  * @param {string} str
- * @param {import('@tiptap/pm/model').Schema} [schema]  when given, the doc is also validated against it
+ * @param {import('@tiptap/pm/model').Schema} [schema]  when given, the doc is also validated against it, after
+ *   malformed tables have been repaired
  * @returns {{ doc: object, meta: object }}
  */
 export function parseCarnet(str, schema) {
@@ -340,10 +430,13 @@ export function parseCarnet(str, schema) {
   const doc = data.doc;
   if (!doc || typeof doc !== 'object' || Array.isArray(doc) || doc.type !== 'doc') throw errDamaged();
   if (doc.content !== undefined && !Array.isArray(doc.content)) throw errDamaged();
-  const fixedDoc = doc.content && doc.content.length ? doc : { ...doc, content: [{ type: 'paragraph' }] };
+  let fixedDoc = doc.content && doc.content.length ? doc : { ...doc, content: [{ type: 'paragraph' }] };
   if (schema) {
     try {
-      schema.nodeFromJSON(fixedDoc).check();
+      const node = schema.nodeFromJSON(fixedDoc);
+      const repaired = repairTables(node);
+      repaired.check();
+      if (repaired !== node) fixedDoc = repaired.toJSON();
     } catch {
       throw errDamaged();
     }
@@ -407,9 +500,19 @@ function protectedEnd(s, i) {
 const MD_MARKS = ['spoiler', 'highlight', 'underline', 'strike', 'bold', 'italic'];
 const MD_DELIM = { spoiler: '||', highlight: '==', underline: '__', strike: '~~', bold: '**', italic: '*' };
 
-/** Escape plain text so that it is not misread as markdown (minimal). */
-function escapeMdText(text) {
+const RE_BR = /<br\s{0,8}\/?>/iy;
+/** Length of the "<br>" at i, 0 when there is none. */
+function brLength(s, i) {
+  RE_BR.lastIndex = i;
+  return RE_BR.exec(s)?.[0].length ?? 0;
+}
+/** A pipe that is only text inside a table cell, where "\|" is already taken by the cell separator. */
+const PIPE_ENTITY = '&#124;';
+
+/** Escape plain text so that it is not misread as markdown (minimal). `inCell`: text of a table cell. */
+function escapeMdText(text, inCell = false) {
   let out = '';
+  let linkEnd = -1;
   const n = text.length;
   for (let i = 0; i < n; i++) {
     const c = text[i];
@@ -417,7 +520,12 @@ function escapeMdText(text) {
     if (pe > i) {
       out += text.slice(i, pe);
       i = pe - 1;
+      linkEnd = pe;
       continue;
+    }
+    if (inCell) {
+      if (c === '|' && (text[i - 1] === c || text[i + 1] === c)) { out += i === linkEnd ? '\\|' : PIPE_ENTITY; continue; }
+      if ((c === '<' && brLength(text, i)) || (c === '&' && text.startsWith(PIPE_ENTITY, i))) { out += `\\${c}`; continue; }
     }
     switch (c) {
       case '\\':
@@ -468,7 +576,7 @@ function smartLinkMarkdown(node) {
 }
 
 /** Inline content of a textblock -> markdown (may contain '\n' for hard breaks). */
-function inlineMarkdown(node) {
+function inlineMarkdown(node, inCell = false) {
   // Segments: { text, code, marks: string[] } | { link } | { br }
   const segs = [];
   node.forEach((child) => {
@@ -513,7 +621,7 @@ function inlineMarkdown(node) {
     else {
       const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(seg.text);
       lead = m[1];
-      body = escapeMdText(m[2]);
+      body = escapeMdText(m[2], inCell);
       trail = m[3];
       if (!body) {
         // whitespace only: never wrap it in delimiters
@@ -559,6 +667,60 @@ function fenceFor(text) {
   let longest = 0;
   for (const m of text.matchAll(/^\s*(`{3,})/gm)) longest = Math.max(longest, m[1].length);
   return '`'.repeat(Math.max(3, longest + 1));
+}
+
+// ---- Tables (GitHub: "| a | b |", a "| --- | :---: |" line under the first row) -------------------
+
+const CELL_LIST_HAZARD = /^\s*(?:[-*+]|\d{1,9}[.)])\s+\S/;
+
+/** Lines of a cell: only inline Markdown exists there, so headings and quotes give their text; lists keep their markers. */
+function cellMdLines(node) {
+  const name = node.type.name;
+  if (name === 'codeBlock') return node.textContent.split('\n').map((l) => (l ? codeSpan(l) : ''));
+  if (node.isTextblock) {
+    return inlineMarkdown(node, true).split('\n').map((l) => (CELL_LIST_HAZARD.test(l) ? escapeLineStart(l) : l));
+  }
+  const out = [];
+  const start = Number.isFinite(node.attrs?.start) ? node.attrs.start : 1;
+  node.forEach((child, _o, i) => {
+    const lines = cellMdLines(child);
+    if (child.type.name === 'taskItem') lines[0] = `- [${child.attrs?.checked ? 'x' : ' '}] ${lines[0] ?? ''}`;
+    else if (name === 'bulletList') lines[0] = `- ${lines[0] ?? ''}`;
+    else if (name === 'orderedList') lines[0] = `${start + i}. ${lines[0] ?? ''}`;
+    for (const l of lines) out.push(l);
+  });
+  return out;
+}
+
+/** Alignment shared by every filled cell of a column: 'center' | 'right' | null. */
+function columnAlign(grid, col) {
+  let align;
+  for (const line of grid) {
+    const cell = line[col];
+    if (!cell || !cell.textContent) continue;
+    const own = cell.firstChild?.attrs?.textAlign || null;
+    if (align === undefined) align = own;
+    else if (align !== own) return null;
+  }
+  return align === 'center' || align === 'right' ? align : null;
+}
+
+function tableMdLines(rows) {
+  const grid = tableGrid(rows);
+  const width = grid.reduce((n, line) => Math.max(n, line.length), 1);
+  const line = (cells) => `| ${cells.join(' | ')} |`;
+  const out = grid.map((cells) => line(Array.from({ length: width }, (_, col) => (
+    cells[col] ? cellMdLines(cells[col]).map((l) => l.trim()).join('<br>').replace(/\|/g, '\\|') : ''))));
+  const rule = { center: ':---:', right: '---:' };
+  out.splice(1, 0, line(Array.from({ length: width }, (_, col) => rule[columnAlign(grid, col)] || '---')));
+  return out;
+}
+
+/** Is the last line of this block a table row? (A group adds nothing around its content.) */
+function endsWithTable(node) {
+  let n = node;
+  while (n && n.type.name === 'group') n = n.lastChild;
+  return n?.type.name === 'table';
 }
 
 function blockMdLines(node) {
@@ -609,16 +771,11 @@ function blockMdLines(node) {
       return out;
     }
     case 'group': {
-      const out = [];
-      node.forEach((child) => {
-        if (child.type.name === 'groupTitle') {
-          const title = escapeMdText(inlineText(child).replace(/\s+/g, ' ').trim());
-          out.push(title ? `**▸ ${title}**` : '**▸**');
-        } else {
-          out.push(...blockMdLines(child));
-        }
-      });
-      return out;
+      return mdChildrenLines(node);
+    }
+    case 'groupTitle': {
+      const title = escapeMdText(inlineText(node).replace(/\s+/g, ' ').trim());
+      return [title ? `**▸ ${title}**` : '**▸**'];
     }
     case 'horizontalRule':
       return ['---'];
@@ -631,9 +788,35 @@ function blockMdLines(node) {
 
 function mdChildrenLines(node) {
   const out = [];
-  node.forEach((child) => {
-    const lines = blockMdLines(child);
-    for (let i = 0; i < lines.length; i++) out.push(lines[i]);
+  const add = (lines) => { for (let i = 0; i < lines.length; i++) out.push(lines[i]); };
+  // Text that looks like the "---|---" line of a table, under a line with as many cells, would come back as a table.
+  const keepText = (lines) => {
+    let before = out[out.length - 1];
+    return lines.map((line) => {
+      const rule = before?.includes('|') ? parseTableRule(line) : null;
+      const text = rule && splitRow(before)?.length === rule.length ? line.replace(/\S/, '\\$&') : line;
+      before = line;
+      return text;
+    });
+  };
+  let afterTable = false;
+  let left = node.childCount;
+  // A blank line ends a table: without it, the next line would be read as one more row. (markdownToDocJSON drops it.)
+  const separate = (last) => { if (afterTable && !last) out.push(''); };
+  forEachBlock(node, {
+    table: (rows) => {
+      separate(false);
+      add(tableMdLines(rows));
+      afterTable = true;
+      left--;
+    },
+    block: (child) => {
+      left--;
+      separate(left === 0 && child.type.name === 'paragraph' && !child.content.size);
+      const lines = blockMdLines(child);
+      add(child.isTextblock && !child.type.spec.code ? keepText(lines) : lines);
+      afterTable = endsWithTable(child);
+    },
   });
   return out;
 }
@@ -641,7 +824,10 @@ function mdChildrenLines(node) {
 /** PM doc -> Discord-flavoured markdown (one line per paragraph, '\n' line endings). */
 export function docToMarkdown(doc) {
   if (!doc) return '';
-  return mdChildrenLines(doc).join('\n');
+  // Text selected inside one cell is cut with the table around it (« Copier en Markdown »): only that text.
+  const only = doc.childCount === 1 ? doc.firstChild : null;
+  const cell = only && (only.type.name === 'table' ? onlyCell(only.content.content) : isTableRow(only) ? onlyCell([only]) : null);
+  return mdChildrenLines(cell || doc).join('\n');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -740,8 +926,10 @@ function matchAngleLink(s, i, end) {
 }
 
 class InlineParser {
-  constructor(s) {
+  /** `inCell`: source of a table cell ("<br>" and the pipe entity mean something there). */
+  constructor(s, inCell = false) {
     this.s = s;
+    this.inCell = inCell;
     this.memo = new Map();
   }
 
@@ -856,7 +1044,19 @@ class InlineParser {
         }
         continue;
       }
+      if (this.inCell && c === '&' && s.startsWith(PIPE_ENTITY, i) && i + PIPE_ENTITY.length <= end) {
+        buf += '|';
+        i += PIPE_ENTITY.length;
+        continue;
+      }
       if (c === '<') {
+        const br = this.inCell ? brLength(s, i) : 0;
+        if (br) {
+          flush();
+          out.push({ node: { type: 'hardBreak' } });
+          i += br;
+          continue;
+        }
         const al = matchAngleLink(s, i, end);
         if (al) {
           flush();
@@ -913,10 +1113,10 @@ function markJSON(name) {
 }
 
 /** Markdown inline source -> PM inline JSON nodes. */
-function parseInlineMarkdown(src) {
+function parseInlineMarkdown(src, inCell = false) {
   if (!src) return [];
   const items = [];
-  new InlineParser(src).parse(0, src.length, [], items);
+  new InlineParser(src, inCell).parse(0, src.length, [], items);
 
   // merge adjacent text items with identical marks
   const merged = [];
@@ -964,6 +1164,132 @@ const RE_LIST = /^( *)([-*+]|\d{1,9}[.)])(?:( +)(.*))?$/;
 
 const indentOf = (line) => /^ */.exec(line)[0].length;
 const expandTabs = (line) => line.replace(/^\t+/, (t) => '    '.repeat(t.length));
+
+// ---- Tables --------------------------------------------------------------------------------------
+
+/** Empty cells that short rows may add to a table before its lines are left as text. */
+const MAX_MD_CELLS = 60000;
+const RE_TABLE_RULE = /^[\s|:-]+$/;
+
+/** "| a | b |" -> ['a', 'b'] ("\|" is a pipe inside a cell), null when the line has no separator. */
+function splitRow(line) {
+  const s = line.trim();
+  const cells = [];
+  let from = s[0] === '|' ? 1 : 0;
+  let found = from === 1;
+  let buf = '';
+  for (let i = from; i < s.length; i++) {
+    if (s[i] !== '|') continue;
+    if (s[i - 1] === '\\') {
+      buf += `${s.slice(from, i - 1)}|`;
+    } else {
+      cells.push((buf + s.slice(from, i)).trim());
+      buf = '';
+      found = true;
+    }
+    from = i + 1;
+  }
+  if (from < s.length || buf) cells.push((buf + s.slice(from)).trim());
+  return found && cells.length ? cells : null;
+}
+
+/** "| :--- | ---: |" -> [null, 'right'], null for any other line. */
+function parseTableRule(line) {
+  if (line === undefined || !line.includes('-') || !line.includes('|') || !RE_TABLE_RULE.test(line)) return null;
+  const cells = splitRow(line);
+  if (!cells || !cells.every((c) => /^:?-+:?$/.test(c))) return null;
+  return cells.map((c) => (c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : null));
+}
+
+/** Source lines of a cell: cut at "<br>", except in inline code and escaped. */
+function cellSourceLines(src) {
+  const lines = [];
+  let from = 0;
+  for (let i = 0; i < src.length;) {
+    const c = src[i];
+    const link = protectedEnd(src, i);
+    if (link > i) { i = link; continue; }
+    if (c === '\\') { i += 2; continue; }
+    if (c === '`') { i = matchCode(src, i, src.length)?.end ?? i + runLength(src, i, src.length); continue; }
+    const br = c === '<' ? brLength(src, i) : 0;
+    if (br) { lines.push(src.slice(from, i).trim()); from = i + br; }
+    i += br || 1;
+  }
+  lines.push(src.slice(from).trim());
+  return lines;
+}
+
+/** Content of a cell: its lines ("<br>") are paragraphs, lines with list markers are lists. */
+function cellBlocks(src, align) {
+  const attrs = align ? { attrs: { textAlign: align } } : null;
+  const paragraph = (content) => (content.length ? { type: 'paragraph', ...attrs, content } : { type: 'paragraph', ...attrs });
+  const paragraphs = (text) => {
+    const lines = [[]];
+    for (const node of parseInlineMarkdown(text, true)) {
+      if (node.type === 'hardBreak') lines.push([]); else lines[lines.length - 1].push(node);
+    }
+    return lines.map(paragraph);
+  };
+  if (!/[-*+.)]\s/.test(src)) return paragraphs(src);
+  const lines = cellSourceLines(src);
+  if (!lines.some((l) => CELL_LIST_HAZARD.test(l))) return paragraphs(src);
+  const out = [];
+  for (const line of lines) {
+    const m = CELL_LIST_HAZARD.test(line) ? RE_LIST.exec(line) : null;
+    if (!m) { out.push(...paragraphs(line)); continue; }
+    const task = taskMatch(m);
+    const ordered = /\d/.test(m[2]);
+    const type = task ? 'taskList' : ordered ? 'orderedList' : 'bulletList';
+    const content = [paragraph(parseInlineMarkdown(task ? m[4].slice(task[0].length) : m[4], true))];
+    const item = task ? { type: 'taskItem', attrs: { checked: task[1] !== ' ' }, content } : { type: 'listItem', content };
+    const last = out[out.length - 1];
+    if (last?.type === type) last.content.push(item);
+    else out.push({ type, ...(ordered ? { attrs: { start: parseInt(m[2], 10) } } : null), content: [item] });
+  }
+  return out;
+}
+
+const startsOtherBlock = (line) => [RE_FENCE, RE_HEADING, RE_QUOTE, RE_SUBTEXT, RE_LIST].some((re) => re.test(line));
+
+/**
+ * GitHub table starting at lines[i] (a row, then a "---" line with as many cells); pushes it into `out` and returns the
+ * next line index, or -1 when there is no table here. Rows go on while the lines have a separator; the blank line
+ * closing the table is part of it. Rows longer than the header widen the table (GitHub would drop their text). When
+ * that makes far more empty cells than there is text, all these lines stay text (not read again: another table may
+ * seem to start at each of them).
+ */
+function parseTable(lines, i, out) {
+  const aligns = lines[i].includes('|') ? parseTableRule(lines[i + 1]) : null;
+  const header = aligns && splitRow(lines[i]);
+  if (!header || header.length !== aligns.length) return -1;
+  const rows = [header];
+  let real = header.length;
+  let width = header.length;
+  let next = i + 2;
+  for (; next < lines.length; next++) {
+    const line = lines[next];
+    const cells = line.includes('|') && !startsOtherBlock(line) ? splitRow(line) : null;
+    if (!cells) break;
+    rows.push(cells);
+    real += cells.length;
+    width = Math.max(width, cells.length);
+  }
+  if (rows.length * width > Math.max(MAX_MD_CELLS, 2 * real)) {
+    for (let k = i; k < next; k++) out.push(textblock('paragraph', lines[k]));
+    return next;
+  }
+  out.push({
+    type: 'table',
+    content: rows.map((cells, r) => ({
+      type: 'tableRow',
+      content: Array.from({ length: width }, (_, c) => ({
+        type: r === 0 ? 'tableHeader' : 'tableCell',
+        content: cellBlocks(cells[c] ?? '', aligns[c]),
+      })),
+    })),
+  });
+  return lines[next] === '' ? next + 1 : next;
+}
 
 /** Lines -> block JSON nodes. */
 function parseBlocks(lines, depth = 0) {
@@ -1050,6 +1376,12 @@ function parseBlocks(lines, depth = 0) {
     m = RE_LIST.exec(line);
     if (m && depth < MAX_INLINE_DEPTH) {
       i = parseList(lines, i, out, depth);
+      continue;
+    }
+
+    const afterTable = parseTable(lines, i, out);
+    if (afterTable > 0) {
+      i = afterTable;
       continue;
     }
 

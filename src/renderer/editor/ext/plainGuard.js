@@ -194,12 +194,13 @@ export const PlainGuard = Extension.create({
     const editor = this.editor;
     const mode = () => getDocMode(editor.state);
 
-    const insideListOrCode = () => {
+    // Tab belongs to the element there: lists, code blocks, tables (ext/table.js).
+    const ownsTab = () => {
       const { $from, $to } = editor.state.selection;
       for (const $p of [$from, $to]) {
         for (let d = $p.depth; d > 0; d--) {
           const name = $p.node(d).type.name;
-          if (name === 'listItem' || name === 'taskItem' || name === 'codeBlock' || $p.node(d).type.spec.code) return true;
+          if (name === 'listItem' || name === 'taskItem' || name === 'codeBlock' || name === 'table' || $p.node(d).type.spec.code) return true;
         }
       }
       return false;
@@ -246,11 +247,11 @@ export const PlainGuard = Extension.create({
 
     return {
       Tab: () => {
-        if (mode() === 'rich' && insideListOrCode()) return false;
+        if (mode() === 'rich' && ownsTab()) return false;
         return insertTab();
       },
       'Shift-Tab': () => {
-        if (mode() === 'rich' && insideListOrCode()) return false;
+        if (mode() === 'rich' && ownsTab()) return false;
         return outdent();
       },
       Enter: plainEnter,

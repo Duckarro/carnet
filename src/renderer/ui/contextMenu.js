@@ -12,6 +12,8 @@
 import { icon } from './icons.js';
 
 let openMenus = [];
+let lastKey = 0; // time of the last key: a long menu then scrolls under a still pointer, which is not a hover
+const scrolledByKey = () => performance.now() - lastKey < 300;
 
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -30,23 +32,34 @@ function onOutside(e) {
   if (!openMenus.some((m) => m.contains(e.target))) closeContextMenu();
 }
 
+/** Back from a submenu to the entry that opened it. */
+function closeSubmenu() {
+  const sub = openMenus.pop();
+  sub.remove();
+  sub._opener?.focus();
+}
+
 function onKey(e) {
   const menu = openMenus[openMenus.length - 1];
   if (!menu) return;
+  lastKey = performance.now();
   const items = [...menu.querySelectorAll('.ctx-item:not(:disabled)')];
   const idx = items.indexOf(document.activeElement);
   if (e.key === 'Escape') {
     e.preventDefault(); e.stopPropagation();
-    if (openMenus.length > 1) { openMenus.pop().remove(); openMenus[openMenus.length - 1]?.querySelector('.ctx-item')?.focus(); }
+    if (openMenus.length > 1) closeSubmenu();
     else closeContextMenu();
   } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault(); e.stopPropagation();
     const next = e.key === 'ArrowDown' ? (idx + 1) % items.length : (idx - 1 + items.length) % items.length;
     items[next]?.focus();
+  } else if (e.key === 'Home' || e.key === 'End') {
+    e.preventDefault(); e.stopPropagation();
+    items.at(e.key === 'Home' ? 0 : -1)?.focus();
   } else if (e.key === 'ArrowRight' && document.activeElement?.dataset.submenu) {
     e.preventDefault(); document.activeElement.click();
   } else if (e.key === 'ArrowLeft' && openMenus.length > 1) {
-    e.preventDefault(); openMenus.pop().remove();
+    e.preventDefault(); closeSubmenu();
   }
 }
 
@@ -83,13 +96,14 @@ function buildMenu(items, level) {
         while (openMenus.length > level + 1) openMenus.pop().remove();
         const r = btn.getBoundingClientRect();
         const sub = buildMenu(item.submenu, level + 1);
+        sub._opener = btn;
         place(sub, r.right - 2, r.top - 5, r.left);
       };
       btn.addEventListener('click', openSub);
-      btn.addEventListener('mouseenter', () => { clearTimeout(btn._t); btn._t = setTimeout(openSub, 250); });
+      btn.addEventListener('mouseenter', () => { if (scrolledByKey()) return; clearTimeout(btn._t); btn._t = setTimeout(openSub, 250); });
       btn.addEventListener('mouseleave', () => clearTimeout(btn._t));
     } else {
-      btn.addEventListener('mouseenter', () => { while (openMenus.length > level + 1) openMenus.pop().remove(); });
+      btn.addEventListener('mouseenter', () => { if (!scrolledByKey()) while (openMenus.length > level + 1) openMenus.pop().remove(); });
       btn.addEventListener('click', () => {
         closeContextMenu();
         try { item.action?.(); } catch (err) { console.error(err); }
