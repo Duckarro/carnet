@@ -2,38 +2,38 @@
 
 # Carnet
 
-Un bloc-notes pour Windows 11, proche du Bloc-notes officiel, avec la mise en forme en plus : gras, titres,
-listes, cases à cocher, tableaux, blocs de code, textes masqués, surlignage, séparateurs et groupes repliables, liens et
-fichiers en boutons, correcteur orthographique français / anglais.
+A notepad for Windows 11 that stays close to the official Notepad and adds formatting: bold, headings, lists,
+checklists, tables, code blocks, spoilers, highlighting, collapsible dividers and groups, links and files shown as
+buttons, and a French / English spell checker.
 
-*A Windows 11 notepad with Discord-style formatting. The interface is available in French and English.*
+The interface is available in English and French (Settings › Language).
 
-## Installer
+## Install
 
-Télécharge **Carnet-Setup-x.y.z.exe** dans la [dernière version](../../releases/latest) et lance-le.
-L'application n'est pas signée : Windows affiche un avertissement (« Informations complémentaires » puis
-« Exécuter quand même »). Les mises à jour suivantes se font depuis l'application.
+Download **Carnet-Setup-x.y.z.exe** from the [latest release](../../releases/latest) and run it.
+The application is not signed, so Windows shows a warning (choose "More info", then "Run anyway").
+Later updates are installed from the application itself.
 
-## Vie privée et sécurité
+## Privacy and security
 
-- Aucun compte, aucune statistique, aucune télémétrie. Les documents restent sur l'ordinateur.
-- Carnet se connecte à Internet dans deux cas seulement, désactivables dans les Paramètres :
-  - lire le titre et l'icône d'une page web dont le lien est dans un document ;
-  - demander à GitHub s'il existe une nouvelle version. Rien n'est téléchargé sans un clic.
-- Les installateurs sont construits par GitHub à partir du code de ce dépôt
-  ([release.yml](.github/workflows/release.yml)), pas sur un ordinateur personnel.
-- Le correcteur orthographique fonctionne hors ligne.
+- No account, no statistics, no telemetry. Documents stay on the computer.
+- Carnet connects to the Internet in two cases only, and both can be turned off in the settings:
+  - to read the title and icon of a web page linked in a document;
+  - to ask GitHub whether a newer version exists. Nothing is downloaded without a click.
+- The installers are built by GitHub from the code in this repository
+  ([release.yml](.github/workflows/release.yml)), not on a personal computer.
+- The spell checker works offline.
 
-## Construire
+## Build
 
-Node.js 24 ou plus récent, sous Windows :
+Node.js 24 or later, on Windows:
 
 ```
 npm ci
-npm start        # lancer l'application
-npm run dist     # créer l'installateur dans release/
+npm start        # run the application
+npm run dist     # create the installer in release/
 ```
 
-## Composants tiers
+## Third-party components
 
-Voir [THIRD-PARTY.md](THIRD-PARTY.md).
+See [THIRD-PARTY.md](THIRD-PARTY.md).
