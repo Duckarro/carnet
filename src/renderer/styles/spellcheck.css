@@ -1,0 +1,7 @@
+/* Misspelled words (editor/ext/spellcheck.js). */
+.carnet-doc .spell-error {
+  text-decoration: underline wavy #e5484d 1px;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 0.18em;
+}
+@media print { .carnet-doc .spell-error { text-decoration: none; } }

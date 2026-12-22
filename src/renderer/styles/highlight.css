@@ -1,0 +1,52 @@
+/* Custom highlight colors (owner "toolbar").
+   A custom highlight is <mark data-color="custom" style="--hl-color:#rrggbb">. The raw color is never painted as is:
+   like the named --highlight-* tokens of base.css, it is turned into a theme-dependent background that keeps the
+   document text readable — a light tint (OKLCH lightness 0.85–0.95) under the dark text of the light theme, a deep
+   tone (lightness 0.36–0.48) under the white text of the dark theme. Hue is kept, chroma is capped.
+   `.hl-custom` + `--hl-color` gives the same computed `--hl-bg` to any UI element (toolbar swatches, menus). */
+
+html[data-theme='light'] :is(.carnet-doc mark[data-color='custom'], .hl-custom) {
+  --hl-bg: color-mix(in srgb, var(--hl-color) 42%, #ffffff);
+}
+html[data-theme='dark'] :is(.carnet-doc mark[data-color='custom'], .hl-custom) {
+  --hl-bg: color-mix(in srgb, var(--hl-color) 34%, #272727);
+}
+
+@supports (color: oklch(from red clamp(0.1, l, 0.9) min(c, 0.1) h)) {
+  html[data-theme='light'] :is(.carnet-doc mark[data-color='custom'], .hl-custom) {
+    --hl-bg: oklch(from var(--hl-color) clamp(0.85, l, 0.95) min(c, 0.13) h);
+  }
+  html[data-theme='dark'] :is(.carnet-doc mark[data-color='custom'], .hl-custom) {
+    --hl-bg: oklch(from var(--hl-color) clamp(0.36, l, 0.48) min(c, 0.13) h);
+  }
+}
+
+.carnet-doc mark[data-color='custom'] {
+  background-color: var(--hl-bg, var(--highlight-yellow));
+}
+
+/* 'orange' is no longer offered by the toolbar, but documents written before keep it. */
+.carnet-doc mark[data-color='orange'] { background-color: var(--highlight-orange); }
+
+
+/* Menu swatch (toolbar highlight flyout + « Surligner » overflow submenu, ui/toolbar.js hlSwatch): same look as the
+   divider's color submenu (.divider-swatch, editor.css) — a 14 px disc with the check mark inside on the current color.
+   Named colors: --swatch = var(--highlight-<id>); custom colors: .hl-custom + --hl-color (theme-tinted --hl-bg above);
+   .is-rainbow: the « Personnalisée… » entry when no custom color is applied. */
+.hl-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--swatch);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
+}
+.hl-swatch.hl-custom { background: var(--hl-bg, var(--highlight-yellow)); }
+.hl-swatch.is-rainbow {
+  background: conic-gradient(from 90deg, #e74856, #e8a202, #2ea043, #00a3a3, #2b88d8, #8764b8, #e3008c, #e74856);
+}
+.hl-swatch svg { width: 10px; height: 10px; }

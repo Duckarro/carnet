@@ -1,0 +1,67 @@
+/* Check lists (owner checklist-clipboard, ext/checklist.js).
+   <ul data-type="taskList"> > <li class="task-item" data-checked> [span.task-checkbox] <div.task-content>
+   Same indentation and spacing as bullet lists (editor.css: ul padding-left 1.5em, li padding-left 0.15em);
+   the only difference is the Fluent checkbox in place of the bullet. Sizes in em: they follow zoom and font
+   size. The text of a checked item is NOT struck through. */
+
+.carnet-doc ul[data-type='taskList'] {
+  list-style: none;
+}
+
+.carnet-doc li.task-item {
+  position: relative;
+  list-style: none;
+}
+.carnet-doc li.task-item::marker { content: none; }
+
+.carnet-doc li.task-item > .task-content { min-width: 0; }
+.carnet-doc li.task-item > .task-content > :first-child { margin-top: 0; }
+.carnet-doc li.task-item > .task-content > p { margin: 0; }
+.carnet-doc li.task-item > .task-content > ul,
+.carnet-doc li.task-item > .task-content > ol { margin: 0; }
+
+/* The box sits where the bullet would be, centered on the first line (1lh = the item's line height). */
+.carnet-doc .task-checkbox {
+  position: absolute;
+  left: -1.25em;
+  top: calc((1lh - 0.95em) / 2);
+  box-sizing: border-box;
+  width: 0.95em;
+  height: 0.95em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: max(1px, 0.07em) solid var(--text-secondary);
+  border-radius: 0.25em;
+  background: transparent;
+  color: transparent;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: background-color 0.08s ease, border-color 0.08s ease;
+}
+.carnet-doc .task-checkbox > svg {
+  width: 0.68em;
+  height: 0.68em;
+  flex: none;
+  pointer-events: none;
+}
+.carnet-doc .task-checkbox:hover { background: var(--bg-subtle-hover); }
+.carnet-doc .task-checkbox:active { background: var(--bg-subtle-pressed); }
+
+.carnet-doc li.task-item[data-checked='true'] > .task-checkbox {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-accent);
+}
+.carnet-doc li.task-item[data-checked='true'] > .task-checkbox:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+/* Read-only editor: the box does not react. */
+.carnet-doc[contenteditable='false'] .task-checkbox { pointer-events: none; }
+
+@media print {
+  .carnet-doc .task-checkbox { transition: none; }
+}

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+release/
+*.log
+.env*
+# Optional local helper (redirects notepad.exe), not part of the app
+scripts/notepad-replacement.ps1
+# Working notes
+CONTRACTS.md

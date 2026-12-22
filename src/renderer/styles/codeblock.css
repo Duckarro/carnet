@@ -1,0 +1,529 @@
+/* "Big code" block: Code card with header, gutter and syntax highlighting.
+   Everything inside the document is sized in em so it follows the editor font size and zoom. */
+
+/* ---------- Syntax palettes (GitHub light / GitHub dark dimmed) ---------- */
+html[data-theme='light'] {
+  --hl-base: #1f2328;
+  --hl-keyword: #cf222e;
+  --hl-title: #8250df;
+  --hl-constant: #0550ae;
+  --hl-string: #0a3069;
+  --hl-builtin: #953800;
+  --hl-comment: #6e7781;
+  --hl-tag: #116329;
+  --hl-section: #0550ae;
+  --hl-bullet: #6f5300;
+  --hl-addition-fg: #116329;
+  --hl-addition-bg: #dafbe1;
+  --hl-deletion-fg: #82071e;
+  --hl-deletion-bg: #ffebe9;
+  --code-header-bg: color-mix(in srgb, var(--code-bg), var(--text) 3%);
+}
+
+html[data-theme='dark'] {
+  --hl-base: #adbac7;
+  --hl-keyword: #f47067;
+  --hl-title: #dcbdfb;
+  --hl-constant: #6cb6ff;
+  --hl-string: #96d0ff;
+  --hl-builtin: #f69d50;
+  --hl-comment: #768390;
+  --hl-tag: #8ddb8c;
+  --hl-section: #539bf5;
+  --hl-bullet: #eac55f;
+  --hl-addition-fg: #b4f1b4;
+  --hl-addition-bg: rgba(70, 149, 74, 0.25);
+  --hl-deletion-fg: #ffd8d3;
+  --hl-deletion-bg: rgba(229, 83, 75, 0.25);
+  --code-header-bg: color-mix(in srgb, var(--code-bg), var(--text) 4%);
+}
+
+/* ---------- Card ---------- */
+.carnet-doc .code-block {
+  position: relative;
+  margin: 0.5em 0;
+  max-width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--code-bg);
+  color: var(--hl-base);
+  overflow: hidden; /* clip the body to the rounded corners */
+}
+
+.carnet-doc .code-block.is-node-selected,
+.carnet-doc .code-block.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ---------- Header ---------- */
+.carnet-doc .code-block .code-block-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  height: 2.6667em; /* 32px at 12px */
+  padding: 0 0.3333em 0 0.3333em;
+  font-family: var(--font-ui);
+  font-size: 0.8em; /* ≈ 12px at the default editor size, follows zoom */
+  font-weight: 400;
+  line-height: 1;
+  color: var(--text-secondary);
+  background: var(--code-header-bg);
+  border-bottom: 1px solid var(--divider);
+  user-select: none;
+  -webkit-user-select: none;
+  white-space: nowrap;
+}
+
+.carnet-doc .code-block-header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4167em;
+  height: 2em;
+  padding: 0 0.5em;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: default;
+}
+
+.carnet-doc .code-block-header button:hover:not(:disabled) {
+  background: var(--bg-subtle-hover);
+  color: var(--text);
+}
+
+.carnet-doc .code-block-header button:active:not(:disabled) {
+  background: var(--bg-subtle-pressed);
+}
+
+.carnet-doc .code-block-header button:disabled {
+  color: var(--text-secondary);
+}
+
+.carnet-doc .code-block-header button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+
+.carnet-doc .code-block-header .code-block-lang {
+  max-width: 50%;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.carnet-doc .code-block-lang-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.carnet-doc .code-block-lang-auto {
+  display: inline-flex;
+  align-items: center;
+  height: 1.5em;
+  padding: 0 0.4167em;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  font-size: 0.9167em;
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.carnet-doc .code-block-lang-auto[hidden] {
+  display: none;
+}
+
+.carnet-doc .code-block-lang-chevron {
+  display: inline-flex;
+  color: var(--text-tertiary);
+}
+
+.carnet-doc .code-block-lang-chevron svg,
+.carnet-doc .code-block-copy-icon svg {
+  width: 1.1667em;
+  height: 1.1667em;
+}
+
+.carnet-doc .code-block-lang:disabled .code-block-lang-chevron {
+  display: none;
+}
+
+.carnet-doc .code-block-lines {
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.carnet-doc .code-block-spacer {
+  flex: 1;
+}
+
+.carnet-doc .code-block-copy-icon {
+  display: inline-flex;
+}
+
+.carnet-doc .code-block-header .code-block-copy.is-copied,
+.carnet-doc .code-block-header .code-block-copy.is-copied:hover {
+  color: var(--text);
+}
+
+/* ---------- Folding ---------- */
+.carnet-doc .code-block-header .code-block-fold { padding: 0; width: 2em; justify-content: center; }
+.carnet-doc .code-block-header .code-block-fold .icon { transition: transform 120ms ease; }
+.carnet-doc .code-block-header .code-block-fold[aria-expanded='true'] .icon { transform: rotate(90deg); }
+.carnet-doc .code-block.is-collapsed .code-block-body { display: none; }
+.carnet-doc .code-block.is-collapsed .code-block-header { border-bottom-color: transparent; }
+@media (prefers-reduced-motion: reduce) { .carnet-doc .code-block-fold .icon { transition: none; } }
+@media print {
+  .carnet-doc .code-block-fold { display: none; }
+  .carnet-doc .code-block.is-collapsed .code-block-body { display: flex; }
+}
+
+/* ---------- Body: gutter + code ---------- */
+.carnet-doc .code-block .code-block-body {
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  line-height: 1.5;
+}
+
+.carnet-doc .code-block .code-block-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  min-width: calc(var(--code-gutter-digits, 1) * 1ch + 1.75em);
+  margin: 0;
+  padding: 0.75em 0.75em 0.75em 1em;
+  font: inherit;
+  font-size: 1em;
+  line-height: inherit;
+  text-align: right;
+  white-space: pre;
+  color: var(--text-tertiary);
+  background: var(--code-bg);
+  border-right: 1px solid var(--divider);
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+  font-variant-numeric: tabular-nums;
+}
+
+.carnet-doc .code-block .code-block-pre {
+  flex: 1 0 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0.75em 1em;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 1em;
+  line-height: inherit;
+  color: inherit;
+  white-space: pre;
+  word-wrap: normal;
+  overflow-wrap: normal;
+  overflow: visible;
+  tab-size: 4;
+  -moz-tab-size: 4;
+}
+
+.carnet-doc .code-block .code-block-code {
+  display: block;
+  min-height: 1.5em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  font-size: 1em;
+  line-height: inherit;
+  color: inherit;
+  white-space: pre;
+  user-select: text;
+  -webkit-user-select: text;
+  caret-color: var(--text);
+}
+
+/* Word wrap setting must not wrap code (horizontal scroll instead). */
+#editors .carnet-doc .code-block .code-block-pre,
+#editors .carnet-doc .code-block .code-block-code {
+  white-space: pre;
+}
+
+/* Same token as the rest of the app (base.css), so the theme editor's « Sélection » color applies here too. */
+.carnet-doc .code-block .code-block-code ::selection,
+.carnet-doc .code-block .code-block-code::selection {
+  background: var(--selection-bg);
+}
+
+/* Thin horizontal scrollbar inside the card */
+.carnet-doc .code-block-body::-webkit-scrollbar {
+  height: 10px;
+}
+
+.carnet-doc .code-block-body::-webkit-scrollbar-thumb {
+  border-width: 3px;
+}
+
+/* ---------- Token colours ---------- */
+.carnet-doc .code-block .hljs-doctag,
+.carnet-doc .code-block .hljs-keyword,
+.carnet-doc .code-block .hljs-meta .hljs-keyword,
+.carnet-doc .code-block .hljs-template-tag,
+.carnet-doc .code-block .hljs-template-variable,
+.carnet-doc .code-block .hljs-type,
+.carnet-doc .code-block .hljs-variable.language_ {
+  color: var(--hl-keyword);
+}
+
+.carnet-doc .code-block .hljs-title,
+.carnet-doc .code-block .hljs-title.class_,
+.carnet-doc .code-block .hljs-title.class_.inherited__,
+.carnet-doc .code-block .hljs-title.function_ {
+  color: var(--hl-title);
+}
+
+.carnet-doc .code-block .hljs-attr,
+.carnet-doc .code-block .hljs-attribute,
+.carnet-doc .code-block .hljs-literal,
+.carnet-doc .code-block .hljs-meta,
+.carnet-doc .code-block .hljs-number,
+.carnet-doc .code-block .hljs-operator,
+.carnet-doc .code-block .hljs-variable,
+.carnet-doc .code-block .hljs-selector-attr,
+.carnet-doc .code-block .hljs-selector-class,
+.carnet-doc .code-block .hljs-selector-id {
+  color: var(--hl-constant);
+}
+
+.carnet-doc .code-block .hljs-regexp,
+.carnet-doc .code-block .hljs-string,
+.carnet-doc .code-block .hljs-meta .hljs-string {
+  color: var(--hl-string);
+}
+
+.carnet-doc .code-block .hljs-built_in,
+.carnet-doc .code-block .hljs-symbol {
+  color: var(--hl-builtin);
+}
+
+.carnet-doc .code-block .hljs-comment,
+.carnet-doc .code-block .hljs-code,
+.carnet-doc .code-block .hljs-formula {
+  color: var(--hl-comment);
+}
+
+.carnet-doc .code-block .hljs-comment {
+  font-style: italic;
+}
+
+.carnet-doc .code-block .hljs-name,
+.carnet-doc .code-block .hljs-quote,
+.carnet-doc .code-block .hljs-selector-tag,
+.carnet-doc .code-block .hljs-selector-pseudo {
+  color: var(--hl-tag);
+}
+
+.carnet-doc .code-block .hljs-subst {
+  color: var(--hl-base);
+}
+
+.carnet-doc .code-block .hljs-section {
+  color: var(--hl-section);
+  font-weight: 700;
+}
+
+.carnet-doc .code-block .hljs-bullet {
+  color: var(--hl-bullet);
+}
+
+.carnet-doc .code-block .hljs-emphasis {
+  font-style: italic;
+}
+
+.carnet-doc .code-block .hljs-strong {
+  font-weight: 700;
+}
+
+.carnet-doc .code-block .hljs-addition {
+  color: var(--hl-addition-fg);
+  background-color: var(--hl-addition-bg);
+}
+
+.carnet-doc .code-block .hljs-deletion {
+  color: var(--hl-deletion-fg);
+  background-color: var(--hl-deletion-bg);
+}
+
+/* Search results / highlights from other plugins stay readable on top of tokens */
+.carnet-doc .code-block .code-block-code mark {
+  color: inherit;
+}
+
+/* ---------- Language picker flyout (UI chrome: not zoomed) ---------- */
+.code-lang-flyout {
+  position: fixed;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  width: 260px;
+  max-height: min(380px, 70vh);
+  padding: 4px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  color: var(--text);
+  background: var(--bg-layer);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-flyout);
+  user-select: none;
+  -webkit-user-select: none;
+  animation: code-lang-in 120ms var(--ease);
+}
+
+@keyframes code-lang-in {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+
+.code-lang-search {
+  position: relative;
+  flex: none;
+  margin: 2px 2px 4px;
+}
+
+.code-lang-search-icon {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  display: inline-flex;
+  color: var(--text-secondary);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.code-lang-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px 0 32px;
+  border: 1px solid var(--border-strong);
+  border-bottom-color: var(--text-tertiary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text);
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.code-lang-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.code-lang-input:focus {
+  border-bottom: 2px solid var(--accent);
+  padding-bottom: 0;
+}
+
+.code-lang-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.code-lang-header {
+  padding: 10px 10px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.code-lang-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px 0 6px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+.code-lang-option.is-active {
+  background: var(--bg-subtle-hover);
+}
+
+.code-lang-option:active {
+  background: var(--bg-subtle-pressed);
+}
+
+.code-lang-option.is-selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: translateY(-50%);
+}
+
+.code-lang-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--text-secondary);
+}
+
+.code-lang-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.code-lang-hint {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.code-lang-empty {
+  padding: 12px 10px;
+  color: var(--text-secondary);
+}
+
+/* ---------- Print ---------- */
+@media print {
+  .carnet-doc .code-block {
+    break-inside: avoid;
+  }
+
+  .carnet-doc .code-block-copy,
+  .carnet-doc .code-block-lang-chevron,
+  .carnet-doc .code-block-gutter {
+    display: none;
+  }
+
+  .carnet-doc .code-block-body {
+    overflow: visible;
+  }
+
+  .carnet-doc .code-block .code-block-pre,
+  .carnet-doc .code-block .code-block-code {
+    white-space: pre-wrap;
+  }
+}

@@ -1,0 +1,154 @@
+/* Smart links: URL and file "pills" inside the document. Sized in em (zoom). */
+
+.smart-link {
+  --sl-fg: var(--link);
+  --sl-bg: var(--url-link-bg);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3em;
+  box-sizing: border-box;
+  max-width: min(40ch, 100%);
+  height: 1.45em;
+  padding: 0 0.45em;
+  margin: 0 0.06em;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--sl-bg);
+  color: var(--sl-fg);
+  font-family: var(--editor-font);
+  font-size: 0.95em;
+  font-weight: 500;
+  font-style: normal;
+  line-height: calc(1.45em - 2px);
+  letter-spacing: normal;
+  text-decoration: none;
+  white-space: nowrap;
+  vertical-align: baseline;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: element;
+  caret-color: transparent;
+  transition: background-color 83ms linear, border-color 83ms linear, box-shadow 83ms linear;
+}
+
+.smart-link--file {
+  --sl-fg: var(--file-link);
+  --sl-bg: var(--file-link-bg);
+}
+
+.smart-link:hover {
+  background: color-mix(in srgb, var(--sl-bg), var(--sl-fg) 9%);
+}
+
+.smart-link:active {
+  background: color-mix(in srgb, var(--sl-bg), var(--sl-fg) 4%);
+  color: color-mix(in srgb, var(--sl-fg) 82%, transparent);
+}
+
+.smart-link__icon {
+  align-self: center;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  line-height: 0;
+}
+
+.smart-link__icon img,
+.smart-link__icon svg {
+  display: block;
+  width: 1em;
+  height: 1em;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.smart-link__label {
+  align-self: baseline;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Missing file: dashed danger outline, still clickable (shows an explanation). */
+.smart-link--missing {
+  --sl-fg: var(--danger);
+  --sl-bg: color-mix(in srgb, var(--danger) 9%, transparent);
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+
+/* Title being fetched: hostname with a subtle shimmer. */
+.smart-link--loading .smart-link__label {
+  background: linear-gradient(
+    90deg,
+    var(--sl-fg) 0%,
+    var(--sl-fg) 38%,
+    color-mix(in srgb, var(--sl-fg) 35%, transparent) 50%,
+    var(--sl-fg) 62%,
+    var(--sl-fg) 100%
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: smart-link-shimmer 1.4s linear infinite;
+}
+
+@keyframes smart-link-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -150% 0; }
+}
+
+/* Keyboard / click selection (NodeSelection): Fluent focus ring. */
+.smart-link.ProseMirror-selectednode {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+  box-shadow: inset 0 0 0 1px var(--bg-surface);
+}
+
+.ProseMirror:not(:focus) .smart-link.ProseMirror-selectednode {
+  outline-color: color-mix(in srgb, var(--focus-ring) 45%, transparent);
+}
+
+/* Inside headings / mini text the pill follows the surrounding size. */
+.carnet-doc h1 .smart-link,
+.carnet-doc h2 .smart-link,
+.carnet-doc h3 .smart-link {
+  font-weight: 600;
+}
+
+/* Pills dragged by ProseMirror keep their look. */
+.smart-link[draggable='true'] {
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smart-link { transition: none; }
+  .smart-link--loading .smart-link__label {
+    animation: none;
+    background: none;
+    color: color-mix(in srgb, var(--sl-fg) 65%, transparent);
+  }
+}
+
+@media (forced-colors: active) {
+  .smart-link {
+    border-color: LinkText;
+    color: LinkText;
+    forced-color-adjust: none;
+    background: Canvas;
+  }
+  .smart-link--missing { border-color: Mark; }
+}
+
+@media print {
+  .smart-link {
+    background: none;
+    border-color: currentColor;
+  }
+}

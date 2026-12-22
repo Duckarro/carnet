@@ -1,0 +1,47 @@
+// English strings — Dividers and groups (divider.js, group.js).
+export default {
+  // Divider context menu
+  'Couleur': 'Color',
+  'Par défaut': 'Default',
+  'Rouge': 'Red',
+  'Orange': 'Orange',
+  'Jaune': 'Yellow',
+  'Vert': 'Green',
+  'Bleu-vert': 'Teal',
+  'Bleu': 'Blue',
+  'Violet': 'Purple',
+  'Rose': 'Pink',
+  'Gris': 'Gray',
+  'Personnalisée…': 'Custom…',
+  'Couleur du séparateur': 'Divider color',
+  'Épaisseur': 'Thickness',
+  'Fine ({n} px)': 'Thin ({n} px)',
+  'Moyenne ({n} px)': 'Medium ({n} px)',
+  'Épaisse ({n} px)': 'Thick ({n} px)',
+  'Très épaisse ({n} px)': 'Extra thick ({n} px)',
+  'Style de ligne': 'Line style',
+  'ligne|Droite': 'Straight', // tc('ligne', 'Droite') — plain 'Droite' is the right alignment (ui.js)
+  'Pointillés': 'Dotted',
+  'Vague': 'Wave',
+  'Réduire la section': 'Collapse section',
+  'Développer la section': 'Expand section',
+  'Supprimer le séparateur': 'Delete divider',
+  'Copier le séparateur': 'Copy divider',
+  'Couper le séparateur': 'Cut divider',
+  // Divider / group node views
+  'Titre du séparateur': 'Divider title',
+  'Titre du groupe': 'Group title',
+  '… {n} bloc masqué': '… {n} hidden block',
+  '… {n} blocs masqués': '… {n} hidden blocks',
+  'Réduire': 'Collapse',
+  'Développer': 'Expand',
+  // Group context menu
+  'Dégrouper': 'Ungroup',
+  'Copier le groupe': 'Copy group',
+  'Couper le groupe': 'Cut group',
+  'Supprimer le groupe': 'Delete group',
+  // Toggle aria-labels: « Réduire la section « Titre » »
+  '{action} « {title} »': '{action} "{title}"',
+  'Réduire le groupe': 'Collapse group',
+  'Développer le groupe': 'Expand group',
+};

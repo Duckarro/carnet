@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Carnet</title>
+  <link rel="stylesheet" href="renderer.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="titlebar"><div id="tabstrip"></div></header>
+    <div id="menurow">
+      <nav id="menubar"></nav>
+      <div id="toolbar"></div>
+      <div id="menurow-end"></div>
+    </div>
+    <div id="findbar" hidden></div>
+    <main id="workspace">
+      <div id="editors"></div>
+      <aside id="outline" hidden></aside>
+    </main>
+    <footer id="statusbar"></footer>
+  </div>
+  <div id="overlay-root"></div>
+  <script type="module" src="renderer.js"></script>
+</body>
+</html>

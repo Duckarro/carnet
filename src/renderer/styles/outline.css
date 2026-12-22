@@ -1,0 +1,192 @@
+/* Outline side panel "Plan". Theme variables only. */
+
+.ol-panel {
+  position: relative;
+  flex: none;
+  width: 260px;
+  min-width: 200px;
+  max-width: 480px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-layer);
+  border-left: 1px solid var(--divider);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+.ol-panel[hidden] { display: none !important; }
+
+/* ---- Resize handle (left edge) ----------------------------------------------------------------- */
+.ol-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+}
+.ol-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background-color 120ms linear 80ms;
+}
+.ol-resizer:hover::after,
+.ol-panel.is-resizing .ol-resizer::after,
+.ol-resizer:focus-visible::after { background: var(--accent); }
+.ol-resizer:focus-visible { outline: 0; }
+.ol-panel.is-resizing,
+.ol-panel.is-resizing * { cursor: col-resize !important; user-select: none; }
+
+/* ---- Header ----------------------------------------------------------------------------------- */
+.ol-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 44px;
+  padding: 0 6px 0 16px;
+}
+.ol-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-ui-display, var(--font-ui));
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ol-actions { display: flex; align-items: center; gap: 2px; }
+.ol-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  outline-offset: -2px;
+}
+.ol-btn:hover:not(:disabled) { background: var(--bg-subtle-hover); }
+.ol-btn:active:not(:disabled) { background: var(--bg-subtle-pressed); color: var(--text-secondary); }
+.ol-btn:disabled { color: var(--text-tertiary); opacity: 0.75; }
+
+/* ---- Body / tree ------------------------------------------------------------------------------- */
+.ol-body {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0 6px 12px;
+}
+.ol-list { display: flex; flex-direction: column; gap: 1px; }
+
+.ol-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 8px 0 calc(10px + var(--ol-indent, 0px));
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  white-space: nowrap;
+  outline-offset: -2px;
+}
+.ol-item:hover { background: var(--bg-subtle-hover); }
+.ol-item:active { background: var(--bg-subtle-pressed); }
+.ol-item.is-current { background: var(--bg-subtle-hover); }
+.ol-item.is-current::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.ol-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ol-text.is-placeholder { color: var(--text-tertiary); font-style: italic; font-weight: 400 !important; }
+
+.ol-glyph {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  color: var(--text-tertiary);
+}
+.ol-level {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.ol-rule {
+  height: 0;
+  border-top: 1.5px solid var(--text-secondary);
+  border-radius: 1px;
+}
+
+.ol-h1 .ol-text { font-weight: 600; }
+.ol-h2 .ol-text { font-weight: 500; }
+.ol-h3 .ol-text { color: var(--text-secondary); }
+.ol-divider .ol-text { font-weight: 700; }
+.ol-group .ol-text { font-weight: 600; }
+
+.ol-chevron {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: -2px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+.ol-chevron:hover { background: var(--bg-subtle-hover); color: var(--text); }
+.ol-chevron .icon,
+.ol-chevron svg { pointer-events: none; }
+/* Divider without anything to hide: keeps the text aligned with the toggleable entries. */
+.ol-chevron-spacer,
+.ol-chevron-spacer:hover { background: none; }
+.ol-divider .ol-chevron + .ol-rule { width: 12px; margin-left: -2px; }
+
+.ol-empty {
+  margin: 0;
+  padding: 24px 16px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ol-resizer::after { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .ol-item.is-current { outline: 1px solid Highlight; }
+  .ol-item.is-current::before { background: Highlight; }
+}

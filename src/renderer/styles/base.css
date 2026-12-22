@@ -1,0 +1,202 @@
+/* Theme tokens + global resets. Fluent / Windows 11 Notepad inspired. */
+:root {
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-ui-display: 'Segoe UI Variable Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
+  --editor-font: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  --editor-size: 15px;
+  --zoom: 1;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  /* Accent tokens: written on <html> by app/theme.js (Carnet blue by default, or the Windows / a custom accent,
+     see settings « Personnaliser le thème »); the values below are the Carnet light defaults. */
+  --accent: #0067c0;
+  --accent-hover: #1a76c6;
+  --accent-pressed: #3385cd;
+  --accent-text: #003e92;
+  --text-on-accent: #ffffff;
+  --titlebar-height: 40px;
+  --menurow-height: 40px;
+  --statusbar-height: 28px;
+  --ease: cubic-bezier(0.1, 0.9, 0.2, 1);
+}
+
+/* `.theme-scope[data-theme]` gets the same defaults: the theme editor's preview (and app/theme.js's probe)
+   shows one theme inside a window that displays the other. Detailed colors chosen by the user are inline
+   custom properties on <html> (app/theme.js), so they win over these values. */
+html[data-theme='light'], .theme-scope[data-theme='light'] {
+  color-scheme: light;
+  --accent: #0067c0;
+  --accent-hover: #1a76c6;
+  --accent-pressed: #3385cd;
+  --accent-text: #003e92;
+  --text-on-accent: #ffffff;
+  /* Chrome colors follow the Windows 11 Notepad reference: a darker opaque tab strip, the active tab
+     merging into the menu row, the editor surface, the status bar. Opaque on purpose: a Mica tint
+     would wash the strip out. */
+  --bg-chrome: #ebebeb;
+  --bg-menurow: #fbfbfb;
+  --bg-statusbar: #fbfbfb;
+  --bg-settings: #f3f3f3;
+  --bg-dialog-footer: #f3f3f3;
+  --chrome-border: rgba(0, 0, 0, 0.0803);
+  --tab-separator: rgba(0, 0, 0, 0.16);
+  --bg-surface: #ffffff;
+  --bg-layer: #fbfbfb;
+  --bg-subtle-hover: rgba(0, 0, 0, 0.037);
+  --bg-subtle-pressed: rgba(0, 0, 0, 0.024);
+  --bg-selected-tab: #fbfbfb;
+  --bg-tab-hover: rgba(0, 0, 0, 0.05);
+  --text: rgba(0, 0, 0, 0.896);
+  --text-secondary: rgba(0, 0, 0, 0.606);
+  --text-tertiary: rgba(0, 0, 0, 0.446);
+  --border: rgba(0, 0, 0, 0.0578);
+  --border-strong: rgba(0, 0, 0, 0.1622);
+  --divider: rgba(0, 0, 0, 0.0803);
+  --shadow-flyout: 0 8px 16px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --shadow-dialog: 0 32px 64px rgba(0, 0, 0, 0.1876), 0 2px 21px rgba(0, 0, 0, 0.1474);
+  --code-bg: #f6f8fa;
+  --inline-code-bg: rgba(0, 0, 0, 0.06);
+  --link: #0067c0;
+  --url-link-bg: color-mix(in srgb, var(--link) 9%, transparent);
+  --selection-bg: color-mix(in srgb, var(--accent) 35%, transparent);
+  --file-link: #8a4b00;
+  --file-link-bg: rgba(202, 120, 0, 0.13);
+  --danger: #c42b1c;
+  --highlight-yellow: #fff3a3;
+  --highlight-green: #c8f0c4;
+  --highlight-blue: #c7e3ff;
+  --highlight-pink: #ffd0e6;
+  --highlight-purple: #e3d4ff;
+  --highlight-orange: #ffdcb8;
+  --spoiler-bg: #202225;
+  --quote-bar: rgba(0, 0, 0, 0.2);
+  --focus-ring: #000000;
+  --icon-accent: #0067c0; /* two-tone menu / settings icons: default (Carnet blue); theme.js sets the chosen accent, see icons.css */
+  --icon-accent-inset: #4cc2ff; /* accent marks drawn inside a solid (dark) glyph */
+}
+
+html[data-theme='dark'], .theme-scope[data-theme='dark'] {
+  color-scheme: dark;
+  --accent: #4cc2ff;
+  --accent-hover: #48b2e9;
+  --accent-pressed: #43a2d2;
+  --accent-text: #99ebff;
+  --bg-chrome: #101010;
+  --bg-menurow: #232323;
+  --bg-statusbar: #232323;
+  --bg-settings: #202020;
+  --bg-dialog-footer: #202020;
+  --chrome-border: transparent;
+  --tab-separator: rgba(255, 255, 255, 0.18);
+  --bg-surface: #272727;
+  --bg-layer: #2c2c2c;
+  --bg-subtle-hover: rgba(255, 255, 255, 0.061);
+  --bg-subtle-pressed: rgba(255, 255, 255, 0.042);
+  --bg-selected-tab: #232323;
+  --bg-tab-hover: rgba(255, 255, 255, 0.07);
+  --text: #ffffff;
+  --text-secondary: rgba(255, 255, 255, 0.786);
+  --text-tertiary: rgba(255, 255, 255, 0.544);
+  --text-on-accent: #000000;
+  --border: rgba(255, 255, 255, 0.0698);
+  --border-strong: rgba(255, 255, 255, 0.1395);
+  --divider: rgba(255, 255, 255, 0.0837);
+  --shadow-flyout: 0 8px 16px rgba(0, 0, 0, 0.26), 0 0 0 1px rgba(0, 0, 0, 0.3);
+  --shadow-dialog: 0 32px 64px rgba(0, 0, 0, 0.37), 0 2px 21px rgba(0, 0, 0, 0.37);
+  --code-bg: #1e1e1e;
+  --inline-code-bg: rgba(255, 255, 255, 0.09);
+  --link: #99ebff;
+  --url-link-bg: color-mix(in srgb, var(--link) 13%, transparent);
+  --selection-bg: color-mix(in srgb, var(--accent) 35%, transparent);
+  --file-link: #ffc97a;
+  --file-link-bg: rgba(255, 185, 80, 0.14);
+  --danger: #ff99a4;
+  --highlight-yellow: rgba(250, 220, 60, 0.36);
+  --highlight-green: rgba(90, 210, 110, 0.32);
+  --highlight-blue: rgba(80, 160, 255, 0.36);
+  --highlight-pink: rgba(255, 100, 170, 0.34);
+  --highlight-purple: rgba(160, 120, 255, 0.38);
+  --highlight-orange: rgba(255, 150, 60, 0.36);
+  --spoiler-bg: #111214;
+  --quote-bar: rgba(255, 255, 255, 0.24);
+  --focus-ring: #ffffff;
+  --icon-accent: #4cc2ff; /* two-tone menu / settings icons: default (Carnet blue); theme.js sets the chosen accent, see icons.css */
+  --icon-accent-inset: #0067c0; /* accent marks drawn inside a solid (white) glyph */
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  color: var(--text);
+  background: transparent; /* Mica shows through the chrome areas */
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+html:not(.electron) body { background: var(--bg-chrome); }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: default; }
+
+::selection { background: var(--selection-bg); }
+
+/* Fluent-like thin scrollbars */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 4px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { border-width: 3px; background-color: var(--text-tertiary); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-radius: var(--radius-sm); }
+
+[hidden] { display: none !important; }
+
+/* Generic context menu (shared) */
+.ctx-menu {
+  position: fixed;
+  z-index: 10000;
+  min-width: 200px;
+  max-width: 360px;
+  padding: 4px;
+  background: var(--bg-layer);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-flyout);
+  font-size: 14px;
+  animation: ctx-in 120ms var(--ease);
+}
+@keyframes ctx-in { from { opacity: 0; transform: translateY(-4px); } }
+.ctx-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 32px;
+  padding: 0 12px 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+  white-space: nowrap;
+}
+.ctx-item:hover:not(:disabled), .ctx-item.is-active { background: var(--bg-subtle-hover); }
+.ctx-item:disabled { color: var(--text-tertiary); }
+.ctx-item.danger { color: var(--danger); }
+.ctx-item .ctx-icon { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.ctx-item .ctx-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.ctx-item.ctx-strong .ctx-label { font-weight: 600; } /* spelling suggestions */
+.ctx-item .ctx-shortcut { color: var(--text-secondary); font-size: 12px; margin-left: 24px; }
+.ctx-item .ctx-chevron { color: var(--text-secondary); display: inline-flex; align-items: center; flex: none; margin-right: -4px; }
+.ctx-sep { height: 1px; margin: 4px -4px; background: var(--divider); }

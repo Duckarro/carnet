@@ -1,0 +1,485 @@
+/* Dialogs (WinUI ContentDialog), toasts (InfoBar-like), find / replace bar and search highlights.
+   Colors come from base.css tokens; the few control fills Fluent needs are defined
+   below per theme. */
+
+html[data-theme='light'] {
+  --dlg-smoke: rgba(0, 0, 0, 0.3);
+  --ctl-fill: rgba(255, 255, 255, 0.7);
+  --ctl-fill-hover: rgba(249, 249, 249, 0.5);
+  --ctl-fill-pressed: rgba(249, 249, 249, 0.3);
+  --ctl-fill-disabled: rgba(249, 249, 249, 0.3);
+  --input-fill-focus: #ffffff;
+  --toast-success: #0f7b0f;
+  --toast-success-bg: #dff6dd;
+  --toast-error-bg: #fde7e9;
+  --toast-warning: #9d5d00;
+  --toast-warning-bg: #fff4ce;
+  --search-match-bg: rgba(255, 196, 0, 0.32);
+  --search-match-ring: rgba(200, 140, 0, 0.35);
+  --search-current-bg: rgba(255, 140, 0, 0.62);
+  --search-current-ring: rgba(170, 80, 0, 0.75);
+}
+
+html[data-theme='dark'] {
+  --dlg-smoke: rgba(0, 0, 0, 0.3);
+  --ctl-fill: rgba(255, 255, 255, 0.0605);
+  --ctl-fill-hover: rgba(255, 255, 255, 0.0837);
+  --ctl-fill-pressed: rgba(255, 255, 255, 0.0326);
+  --ctl-fill-disabled: rgba(255, 255, 255, 0.0419);
+  --input-fill-focus: rgba(30, 30, 30, 0.7);
+  --toast-success: #6ccb5f;
+  --toast-success-bg: #393d1b;
+  --toast-error-bg: #442726;
+  --toast-warning: #fce100;
+  --toast-warning-bg: #433519;
+  --search-match-bg: rgba(255, 200, 60, 0.26);
+  --search-match-ring: rgba(255, 200, 60, 0.32);
+  --search-current-bg: rgba(255, 145, 40, 0.58);
+  --search-current-ring: rgba(255, 170, 80, 0.9);
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Shared Fluent controls                                                                       */
+/* ------------------------------------------------------------------------------------------ */
+
+.dlg-btn,
+.fb-text-btn {
+  height: 32px;
+  min-width: 96px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-bottom-color: var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--ctl-fill);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 83ms linear;
+}
+.dlg-btn:hover:not(:disabled),
+.fb-text-btn:hover:not(:disabled) { background: var(--ctl-fill-hover); }
+.dlg-btn:active:not(:disabled),
+.fb-text-btn:active:not(:disabled) { background: var(--ctl-fill-pressed); color: var(--text-secondary); border-bottom-color: var(--border); }
+.dlg-btn:disabled,
+.fb-text-btn:disabled { background: var(--ctl-fill-disabled); color: var(--text-tertiary); border-color: var(--border); }
+
+.dlg-btn.primary {
+  background: var(--accent);
+  color: var(--text-on-accent);
+  border-color: color-mix(in srgb, var(--accent) 88%, var(--text-on-accent));
+  border-bottom-color: color-mix(in srgb, var(--accent) 70%, black);
+}
+.dlg-btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+.dlg-btn.primary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 80%, var(--bg-surface));
+  color: color-mix(in srgb, var(--text-on-accent) 80%, transparent);
+}
+.dlg-btn.primary.danger,
+.dlg-btn.primary.danger:hover:not(:disabled) {
+  background: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 80%, black);
+  color: var(--text-on-accent);
+}
+.dlg-btn.primary.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 90%, var(--text-on-accent)); }
+.dlg-btn.primary:disabled { background: var(--ctl-fill-disabled); color: var(--text-tertiary); border-color: transparent; }
+
+.dlg-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-bottom-color: var(--text-tertiary);
+  border-radius: var(--radius-sm);
+  background: var(--ctl-fill);
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+  user-select: text;
+}
+.dlg-input:hover { background: var(--ctl-fill-hover); }
+.dlg-input:focus {
+  background: var(--input-fill-focus);
+  border-bottom-color: var(--accent);
+  box-shadow: inset 0 -1px 0 var(--accent);
+}
+.dlg-input::placeholder { color: var(--text-tertiary); }
+.dlg-input.invalid,
+.dlg-input.invalid:focus { border-bottom-color: var(--danger); box-shadow: inset 0 -1px 0 var(--danger); }
+
+/* ------------------------------------------------------------------------------------------ */
+/* ContentDialog                                                                                */
+/* ------------------------------------------------------------------------------------------ */
+
+.dlg-smoke {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--dlg-smoke);
+  -webkit-app-region: no-drag;
+  animation: dlg-smoke-in 83ms linear both;
+}
+.dlg-smoke.closing { animation: dlg-smoke-out 83ms linear both; }
+
+.dlg {
+  display: flex;
+  flex-direction: column;
+  min-width: 320px;
+  max-width: 548px;
+  width: max-content;
+  max-height: calc(100vh - 48px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-layer);
+  box-shadow: var(--shadow-dialog);
+  color: var(--text);
+  font-family: var(--font-ui);
+  overflow: hidden;
+  outline: none;
+  animation: dlg-in 250ms var(--ease) both;
+}
+.dlg:has(.dlg-input) { width: 460px; }
+.dlg-smoke.closing .dlg { animation: dlg-out 83ms linear both; }
+
+.dlg-content {
+  padding: 24px 24px 22px;
+  overflow: auto;
+  min-height: 0;
+}
+.dlg-title {
+  margin: 0 0 12px;
+  font-family: var(--font-ui-display);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+.dlg-message {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.dlg-message.dlg-label { margin-bottom: 8px; }
+.dlg-error {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--danger);
+  white-space: pre-line;
+}
+
+.dlg-check {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.dlg-check-input {
+  position: absolute;
+  opacity: 0;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.dlg-check-box {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--text-tertiary);
+  border-radius: var(--radius-sm);
+  background: var(--ctl-fill);
+  color: transparent;
+  transition: background-color 83ms linear;
+}
+.dlg-check:hover .dlg-check-box { background: var(--ctl-fill-hover); }
+.dlg-check-input:checked + .dlg-check-box {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-accent);
+}
+.dlg-check-input:focus-visible + .dlg-check-box { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.dlg-check-label { padding-top: 0; }
+
+.dlg-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 24px;
+  border-top: 1px solid var(--divider);
+  background: var(--bg-dialog-footer);
+}
+.dlg-footer .dlg-btn { flex: 0 1 auto; min-width: 120px; max-width: 220px; }
+
+@keyframes dlg-smoke-in { from { opacity: 0; } }
+@keyframes dlg-smoke-out { to { opacity: 0; } }
+@keyframes dlg-in { from { opacity: 0; transform: scale(1.05); } }
+@keyframes dlg-out { to { opacity: 0; transform: scale(1.02); } }
+
+/* ------------------------------------------------------------------------------------------ */
+/* Toasts                                                                                       */
+/* ------------------------------------------------------------------------------------------ */
+
+.toast-host {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--statusbar-height) + 12px);
+  z-index: 9800;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+body:has(#statusbar[hidden]) .toast-host { bottom: 16px; }
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 280px;
+  max-width: min(560px, calc(100vw - 32px));
+  min-height: 48px;
+  padding: 6px 6px 6px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-layer);
+  box-shadow: var(--shadow-flyout);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 20px;
+  pointer-events: auto;
+  animation: toast-in 250ms var(--ease) both;
+}
+.toast.closing { animation: toast-out 167ms linear both; pointer-events: none; }
+.toast-success { background: color-mix(in srgb, var(--toast-success-bg) 85%, var(--bg-layer)); }
+.toast-error { background: color-mix(in srgb, var(--toast-error-bg) 85%, var(--bg-layer)); }
+.toast-warning { background: color-mix(in srgb, var(--toast-warning-bg) 85%, var(--bg-layer)); }
+
+.toast-icon {
+  flex: none;
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+.toast-success .toast-icon { color: var(--toast-success); }
+.toast-error .toast-icon { color: var(--danger); }
+.toast-warning .toast-icon { color: var(--toast-warning); }
+.toast-icon svg { width: 16px; height: 16px; }
+
+.toast-text {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.toast-action {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-bottom-color: var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--ctl-fill);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.toast-action:hover { background: var(--ctl-fill-hover); }
+.toast-action:active { background: var(--ctl-fill-pressed); color: var(--text-secondary); }
+.toast-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+}
+.toast-close:hover { background: var(--bg-subtle-hover); color: var(--text); }
+.toast-close:active { background: var(--bg-subtle-pressed); }
+
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(6px); } }
+
+/* ------------------------------------------------------------------------------------------ */
+/* Find / replace bar                                                                           */
+/* ------------------------------------------------------------------------------------------ */
+
+#findbar {
+  position: fixed;
+  top: calc(var(--titlebar-height) + var(--menurow-height) + 8px);
+  right: 28px;
+  z-index: 900;
+  display: block;
+  width: 440px;
+  max-width: calc(100vw - 32px);
+  -webkit-app-region: no-drag;
+}
+
+.fb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-layer);
+  box-shadow: var(--shadow-flyout);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  color: var(--text);
+  animation: fb-in 167ms var(--ease) both;
+}
+@keyframes fb-in { from { opacity: 0; transform: translateY(-6px); } }
+
+.fb-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fb-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  transition: background-color 83ms linear;
+}
+.fb-btn:hover:not(:disabled) { background: var(--bg-subtle-hover); }
+.fb-btn:active:not(:disabled) { background: var(--bg-subtle-pressed); color: var(--text-secondary); }
+.fb-btn:disabled { color: var(--text-tertiary); }
+.fb-btn svg { width: 16px; height: 16px; pointer-events: none; }
+
+.fb-toggle svg { transform: rotate(-90deg); transition: transform 167ms var(--ease); }
+.fb-toggle[aria-expanded='true'] svg { transform: none; }
+
+.fb-options.has-options::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.fb-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-bottom-color: var(--text-tertiary);
+  border-radius: var(--radius-sm);
+  background: var(--ctl-fill);
+  overflow: hidden;
+}
+.fb-field:hover { background: var(--ctl-fill-hover); }
+.fb-field:focus-within {
+  background: var(--input-fill-focus);
+  border-bottom-color: var(--accent);
+  box-shadow: inset 0 -1px 0 var(--accent);
+}
+.fb-field.error,
+.fb-field.error:focus-within { border-bottom-color: var(--danger); box-shadow: inset 0 -1px 0 var(--danger); }
+
+.fb-input {
+  flex: 1 1 auto;
+  min-width: 40px;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+  user-select: text;
+}
+.fb-input::placeholder { color: var(--text-tertiary); }
+.fb-input:disabled { color: var(--text-tertiary); }
+
+.fb-count {
+  flex: none;
+  max-width: 50%;
+  padding-right: 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.fb-count:empty { display: none; }
+.fb-field.error .fb-count { color: var(--danger); }
+
+.fb-spacer { flex: none; width: 32px; }
+
+.fb-text-btn { min-width: 0; flex: none; }
+
+.fb-message {
+  padding: 2px 8px 4px 40px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.fb-card.disabled .fb-field { background: var(--ctl-fill-disabled); border-bottom-color: var(--border); }
+
+/* ------------------------------------------------------------------------------------------ */
+/* Search highlights inside the document (decorations from editor/ext/search.js)                */
+/* ------------------------------------------------------------------------------------------ */
+
+.carnet-doc .search-match {
+  background-color: var(--search-match-bg);
+  box-shadow: 0 0 0 1px var(--search-match-ring);
+  border-radius: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.carnet-doc .search-match-current {
+  background-color: var(--search-current-bg);
+  box-shadow: 0 0 0 1px var(--search-current-ring);
+  border-radius: 2px;
+  color: var(--text);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dlg-smoke, .dlg, .toast, .fb-card, .fb-toggle svg { animation: none !important; transition: none !important; }
+}

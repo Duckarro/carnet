@@ -1,0 +1,558 @@
+/* Document typography. Everything inside .carnet-doc (the ProseMirror root).
+   All sizes in em so the zoom (font-size of the root) scales the whole document.
+   Not styled here: .code-block* (codeblock.css) and .smart-link* (smartlink.css). */
+
+/* ---------------------------------------------------------------- root */
+.carnet-doc.ProseMirror {
+  font-family: var(--editor-font);
+  font-size: calc(var(--editor-size) * var(--zoom));
+  line-height: 1.5;
+  color: var(--text);
+  caret-color: var(--text);
+  outline: none;
+  tab-size: 4;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+/* Plain documents look exactly like a text editor: one line = one paragraph, no spacing. */
+.carnet-doc.ProseMirror[data-mode='plain'] { white-space: pre-wrap; }
+.carnet-doc[data-mode='plain'] p { margin: 0; }
+
+/* Word wrap off (Affichage > Retour automatique à la ligne). */
+#editors.nowrap .carnet-doc.ProseMirror,
+.nowrap .carnet-doc.ProseMirror {
+  white-space: pre;
+  overflow-wrap: normal;
+  word-wrap: normal;
+}
+
+/* ---------------------------------------------------------------- blocks */
+.carnet-doc p { margin: 0; }
+
+.carnet-doc > :first-child,
+.carnet-doc .group-content > :first-child,
+.carnet-doc blockquote > :first-child,
+.carnet-doc li > :first-child { margin-top: 0; }
+
+.carnet-doc h1,
+.carnet-doc h2,
+.carnet-doc h3 {
+  color: var(--text);
+  font-weight: 700;
+  line-height: 1.375;
+}
+.carnet-doc h1 { font-size: 1.5em; margin: 0.5em 0 0.15em; }
+.carnet-doc h2 { font-size: 1.25em; margin: 0.45em 0 0.12em; }
+.carnet-doc h3 { font-size: 1em; margin: 0.4em 0 0.1em; }
+
+.carnet-doc blockquote {
+  position: relative;
+  margin: 0.2em 0;
+  padding: 0 0 0 calc(4px + 0.75em);
+}
+.carnet-doc blockquote::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 4px;
+  background: var(--quote-bar);
+}
+
+.carnet-doc ul,
+.carnet-doc ol {
+  margin: 0.15em 0;
+  padding-left: 1.5em;
+}
+.carnet-doc ul { list-style: disc; }
+.carnet-doc ul ul { list-style: circle; }
+.carnet-doc ul ul ul { list-style: square; }
+.carnet-doc ol { list-style: decimal; }
+.carnet-doc ol ol { list-style: lower-alpha; }
+.carnet-doc ol ol ol { list-style: lower-roman; }
+.carnet-doc li { margin: 0.05em 0; padding-left: 0.15em; }
+.carnet-doc li > p { margin: 0; }
+.carnet-doc li > ul,
+.carnet-doc li > ol { margin: 0; }
+.carnet-doc li::marker { color: var(--text-secondary); }
+
+/* Mini text (Discord "-# "). */
+.carnet-doc p.subtext {
+  margin: 0;
+  font-size: 0.8em;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+/* ---------------------------------------------------------------- inline marks */
+.carnet-doc strong { font-weight: 700; }
+.carnet-doc em { font-style: italic; }
+.carnet-doc s { text-decoration: line-through; }
+.carnet-doc u { text-decoration: underline; text-underline-offset: 0.15em; }
+.carnet-doc s u,
+.carnet-doc u s { text-decoration: underline line-through; }
+
+/* Inline code: monospace, its own tint, a visible outline and an accent-tinted ink, so it never looks
+   like a revealed spoiler (normal font, no outline, dotted underline — see below). */
+.carnet-doc :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  font-weight: inherit;
+  color: color-mix(in srgb, var(--accent) 30%, var(--text));
+  background: var(--inline-code-bg);
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+html[data-theme='dark'] .carnet-doc :not(pre) > code {
+  color: color-mix(in srgb, var(--accent) 22%, var(--text));
+  border-color: color-mix(in srgb, var(--text) 18%, transparent);
+}
+/* Selected inline code keeps a readable ink on the selection color. */
+.carnet-doc :not(pre) > code::selection { color: var(--text); }
+/* Code inside a link / highlight keeps that context's ink. */
+.carnet-doc mark :not(pre) > code,
+.carnet-doc :not(pre) > code mark { color: inherit; }
+
+.carnet-doc mark {
+  color: inherit;
+  background-color: var(--highlight-yellow);
+  border-radius: 3px;
+  padding: 0 0.1em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.carnet-doc mark[data-color='yellow'] { background-color: var(--highlight-yellow); }
+.carnet-doc mark[data-color='green'] { background-color: var(--highlight-green); }
+.carnet-doc mark[data-color='blue'] { background-color: var(--highlight-blue); }
+.carnet-doc mark[data-color='pink'] { background-color: var(--highlight-pink); }
+.carnet-doc mark[data-color='purple'] { background-color: var(--highlight-purple); }
+.carnet-doc mark[data-color='orange'] { background-color: var(--highlight-orange); }
+
+/* ---------------------------------------------------------------- spoiler (||hidden||)
+   Hidden unless: the plugin added a `.revealed` decoration inside it (click / caret),
+   the current search match is inside it, or an ancestor has `.show-spoilers`. */
+.carnet-doc .spoiler {
+  border-radius: 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.carnet-doc:not(.show-spoilers *):not(.show-spoilers) .spoiler:not(:has(.revealed, .search-match-current)) {
+  background-color: var(--spoiler-bg);
+  color: transparent;
+  cursor: pointer;
+}
+.carnet-doc:not(.show-spoilers *):not(.show-spoilers) .spoiler:not(:has(.revealed, .search-match-current)):hover {
+  background-color: color-mix(in srgb, var(--spoiler-bg) 86%, var(--bg-surface));
+}
+.carnet-doc:not(.show-spoilers *):not(.show-spoilers) .spoiler:not(:has(.revealed, .search-match-current)) * {
+  color: transparent !important;
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  text-decoration-color: transparent !important;
+  -webkit-text-fill-color: transparent;
+}
+.carnet-doc:not(.show-spoilers *):not(.show-spoilers) .spoiler:not(:has(.revealed, .search-match-current)) :is(img, svg) {
+  visibility: hidden;
+}
+/* Revealed look: the document's own font on a soft translucent tint (no outline, unlike inline code) with a
+   dotted underline that marks the hidden-content range. The right-click menu offers « Masquer ». */
+.carnet-doc .spoiler:has(.revealed, .search-match-current),
+.show-spoilers .carnet-doc .spoiler,
+.carnet-doc.show-spoilers .spoiler {
+  background-color: color-mix(in srgb, var(--text) 8%, transparent);
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--text-tertiary);
+  text-decoration-thickness: max(1px, 0.08em);
+  text-underline-offset: 0.22em;
+  cursor: inherit;
+}
+
+/* ---------------------------------------------------------------- divider (titled rule)
+   <div class="divider" data-divider [data-color data-thickness data-line-style] style="--divider-color:#…">
+     <span class="divider-title">Titre</span></div>
+   Rendered as "── Titre ─────────────". The two rules are ::before / ::after (flex items).
+   Line style (divider.js attrs, absent = default):
+     data-color       custom '#rrggbb' (inline --divider-color); default = accent-tinted theme line
+     data-thickness   2 | 3 | 4 (CSS px at 100 %; default 1) — scales with the zoom, rounded to whole px
+     data-line-style  dotted (round dots) | wave (sine wave, SVG mask); default straight */
+.carnet-doc .divider {
+  --divider-line: color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+  --divider-title: color-mix(in srgb, var(--accent) 30%, var(--text));
+  --dv-t: 1;
+  --dv-k: var(--zoom, 1);
+  --dv-px: max(1px, round(calc(var(--dv-t) * var(--dv-k) * 1px), 1px));
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  margin: 0.9em 0 0.45em;
+  min-height: 1.5em;
+  line-height: 1.5;
+}
+.carnet-doc .divider[data-color] {
+  --divider-line: var(--divider-color);
+  --divider-title: color-mix(in srgb, var(--divider-color) 38%, var(--text));
+}
+.carnet-doc .divider[data-thickness='2'] { --dv-t: 2; }
+.carnet-doc .divider[data-thickness='3'] { --dv-t: 3; }
+.carnet-doc .divider[data-thickness='4'] { --dv-t: 4; }
+.carnet-doc .divider::before,
+.carnet-doc .divider::after {
+  content: '';
+  height: var(--dv-px);
+  background: var(--divider-line);
+  border-radius: var(--dv-px);
+  pointer-events: none;
+}
+.carnet-doc .divider::before { flex: 0 0 1.25em; }
+.carnet-doc .divider::after { flex: 1 1 0; min-width: 2em; }
+
+/* Dotted: round dots, diameter = thickness + 1 px, pitch = 2.5 × diameter. */
+.carnet-doc .divider[data-line-style='dotted'] {
+  --dv-dot: calc((var(--dv-t) + 1) * var(--dv-k) * 1px);
+}
+.carnet-doc .divider[data-line-style='dotted']::before,
+.carnet-doc .divider[data-line-style='dotted']::after {
+  height: var(--dv-dot);
+  border-radius: 0;
+  -webkit-mask: radial-gradient(circle closest-side, #000 calc(100% - 0.75px), transparent 100%)
+    0 50% / calc(var(--dv-dot) * 2.5) 100% repeat-x;
+  mask: radial-gradient(circle closest-side, #000 calc(100% - 0.75px), transparent 100%)
+    0 50% / calc(var(--dv-dot) * 2.5) 100% repeat-x;
+}
+
+/* Wave: one SVG period per thickness (stroke = thickness, amplitude and period grow with it), used
+   as a vector mask so it is re-rasterized crisp at every zoom. Tile = --dv-ww × --dv-wh px at 100 %. */
+.carnet-doc .divider[data-line-style='wave'] {
+  --dv-ww: 12;
+  --dv-wh: 6;
+  --dv-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 6' preserveAspectRatio='none'%3E%3Cpath d='M-6 3Q-3 -1 0 3T6 3T12 3T18 3' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E");
+}
+.carnet-doc .divider[data-line-style='wave'][data-thickness='2'] {
+  --dv-ww: 16;
+  --dv-wh: 8;
+  --dv-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 8' preserveAspectRatio='none'%3E%3Cpath d='M-8 4Q-4 -1 0 4T8 4T16 4T24 4' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E");
+}
+.carnet-doc .divider[data-line-style='wave'][data-thickness='3'] {
+  --dv-ww: 20;
+  --dv-wh: 10;
+  --dv-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10' preserveAspectRatio='none'%3E%3Cpath d='M-10 5Q-5 -1 0 5T10 5T20 5T30 5' fill='none' stroke='black' stroke-width='3'/%3E%3C/svg%3E");
+}
+.carnet-doc .divider[data-line-style='wave'][data-thickness='4'] {
+  --dv-ww: 24;
+  --dv-wh: 12;
+  --dv-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 12' preserveAspectRatio='none'%3E%3Cpath d='M-12 6Q-6 -1 0 6T12 6T24 6T36 6' fill='none' stroke='black' stroke-width='4'/%3E%3C/svg%3E");
+}
+.carnet-doc .divider[data-line-style='wave']::before,
+.carnet-doc .divider[data-line-style='wave']::after {
+  height: calc(var(--dv-wh) * var(--dv-k) * 1px);
+  border-radius: 0;
+  -webkit-mask: var(--dv-wave) 0 50% / calc(var(--dv-ww) * var(--dv-k) * 1px) 100% repeat-x;
+  mask: var(--dv-wave) 0 50% / calc(var(--dv-ww) * var(--dv-k) * 1px) 100% repeat-x;
+}
+/* Whole dots / periods only (tiles are stretched a hair to fit): no cut dot or wave at the ends, and the
+   two rules of an untitled divider meet in phase. */
+.carnet-doc .divider[data-line-style]::before,
+.carnet-doc .divider[data-line-style]::after {
+  -webkit-mask-repeat: round no-repeat;
+  mask-repeat: round no-repeat;
+}
+
+.carnet-doc .divider-title {
+  flex: 0 1 auto;
+  min-width: 1px;
+  font-size: 0.875em;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--divider-title);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Empty title: one continuous line (no gap, square inner ends so thick rules join seamlessly) … */
+.carnet-doc .divider:has(> .divider-title > br.ProseMirror-trailingBreak:only-child) { gap: 0; }
+.carnet-doc .divider > .divider-title:has(> br.ProseMirror-trailingBreak:only-child) { min-width: 0; }
+.carnet-doc .divider:has(> .divider-title > br.ProseMirror-trailingBreak:only-child) > .divider-hint { margin: 0 0.6em; }
+.carnet-doc .divider:has(> .divider-title > br.ProseMirror-trailingBreak:only-child)::before {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.carnet-doc .divider:has(> .divider-title > br.ProseMirror-trailingBreak:only-child)::after {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.carnet-doc.ProseMirror-focused .divider.is-editing:has(> .divider-title > br.ProseMirror-trailingBreak:only-child)::before,
+.carnet-doc.ProseMirror-focused .divider.is-editing:has(> .divider-title > br.ProseMirror-trailingBreak:only-child)::after,
+.carnet-doc .divider:has(> .divider-hint:not([hidden]))::before,
+.carnet-doc .divider:has(> .divider-hint:not([hidden]))::after {
+  border-radius: var(--dv-px);
+}
+/* … except while the caret is in it: show the placeholder. */
+.carnet-doc.ProseMirror-focused .divider.is-editing:has(> .divider-title > br.ProseMirror-trailingBreak:only-child) {
+  gap: 0.6em;
+}
+.carnet-doc.ProseMirror-focused .divider.is-editing > .divider-title:has(> br.ProseMirror-trailingBreak:only-child)::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--text-tertiary);
+  font-weight: 400;
+  letter-spacing: normal;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.carnet-doc.ProseMirror-focused .divider.is-editing > .divider-title:has(> br.ProseMirror-trailingBreak:only-child) {
+  min-width: 9em;
+}
+
+/* Collapsible section: [chevron] ── TITRE  (… n blocs masqués) ──────
+   Flex order: toggle, ::before rule, title, hint pill, ::after rule. */
+.carnet-doc .divider::before { order: -1; }
+.carnet-doc .divider > .divider-title { order: 0; }
+.carnet-doc .divider::after { order: 2; }
+.carnet-doc .divider-toggle {
+  order: -2;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25em;
+  height: 1.25em;
+  margin-right: -0.25em;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: default;
+  opacity: 0.7;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: background-color 80ms ease, color 80ms ease, opacity 80ms ease;
+}
+.carnet-doc .divider:hover > .divider-toggle,
+.carnet-doc .divider.is-editing > .divider-toggle,
+.carnet-doc .divider[data-collapsed='true'] > .divider-toggle { opacity: 1; color: var(--text-secondary); }
+.carnet-doc .divider-toggle:hover { background: var(--bg-subtle-hover); color: var(--text) !important; }
+.carnet-doc .divider-toggle:active { background: var(--bg-subtle-pressed); }
+.carnet-doc .divider-toggle svg {
+  width: 1.05em;
+  height: 1.05em;
+  transform: rotate(90deg);
+  transition: transform 160ms var(--ease, ease);
+  pointer-events: none;
+}
+.carnet-doc .divider[data-collapsed='true'] > .divider-toggle svg { transform: rotate(0deg); }
+/* Untitled divider (no gap between the rules): keep some room after the chevron. */
+.carnet-doc .divider:has(> .divider-title > br.ProseMirror-trailingBreak:only-child) > .divider-toggle { margin-right: 0.35em; }
+.carnet-doc.ProseMirror-focused .divider.is-editing:has(> .divider-title > br.ProseMirror-trailingBreak:only-child) > .divider-toggle {
+  margin-right: -0.25em;
+}
+
+.carnet-doc .divider-hint {
+  order: 1;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.65em;
+  height: 1.6em;
+  font: inherit;
+  font-size: 0.78em;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  background: var(--bg-subtle-hover);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.carnet-doc .divider-hint:hover { color: var(--text); border-color: var(--border-strong); }
+.carnet-doc .divider-hint:active { background: var(--bg-subtle-pressed); }
+
+/* Color swatches of the divider context menu (« Couleur » submenu, built by divider.js). */
+.ctx-menu .divider-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--swatch);
+  color: var(--swatch-ink, #ffffff);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
+}
+.ctx-menu .divider-swatch.is-custom:not([style]) {
+  background: conic-gradient(from 90deg, #e74856, #e8a202, #2ea043, #00a3a3, #2b88d8, #8764b8, #e3008c, #e74856);
+}
+.ctx-menu .divider-swatch svg { width: 10px; height: 10px; }
+
+/* Blocks of a collapsed divider's section (node decoration, or class set directly on top-level blocks, by divider.js). */
+.carnet-doc .divider-hidden { display: none !important; }
+
+/* ---------------------------------------------------------------- group (collapsible section) */
+.carnet-doc .group {
+  position: relative;
+  margin: 0.35em 0;
+  padding: 0.15em 0.6em 0.3em 1.85em;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-lg);
+  transition: border-color 120ms ease;
+}
+.carnet-doc .group:hover { border-color: var(--border-strong); }
+.carnet-doc .group > .group-content > :first-child { margin-top: 0; }
+
+/* Vertical guide line under the chevron, along the body. */
+.carnet-doc .group::before {
+  content: '';
+  position: absolute;
+  left: calc(0.35em + 0.6em - 1px);
+  top: 1.75em;
+  bottom: 0.45em;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--border-strong);
+  opacity: 0.7;
+  pointer-events: none;
+}
+.carnet-doc .group[data-collapsed='true']::before { display: none; }
+
+.carnet-doc .group-gutter {
+  position: absolute;
+  left: 0.35em;
+  top: 0.15em;
+  height: 1.5em;
+  display: flex;
+  align-items: center;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.carnet-doc .group-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.2em;
+  height: 1.2em;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: default;
+  transition: background-color 80ms ease, color 80ms ease;
+}
+.carnet-doc .group-toggle:hover { background: var(--bg-subtle-hover); color: var(--text); }
+.carnet-doc .group-toggle:active { background: var(--bg-subtle-pressed); color: var(--text-secondary); }
+.carnet-doc .group-toggle svg {
+  width: 1.05em;
+  height: 1.05em;
+  pointer-events: none;
+  transform: rotate(90deg);
+  transition: transform 160ms var(--ease, ease);
+}
+.carnet-doc .group[data-collapsed='true'] > .group-gutter .group-toggle svg { transform: rotate(0deg); }
+
+.carnet-doc .group-title {
+  font-weight: 600;
+  margin: 0 -0.3em;
+  padding: 0 0.3em;
+  border-radius: var(--radius-sm);
+  transition: background-color 80ms ease;
+}
+.carnet-doc .group-title:hover,
+.carnet-doc .group:has(> .group-gutter:hover) > .group-content > .group-title {
+  background: var(--bg-subtle-hover);
+}
+.carnet-doc .group-title:has(> br.ProseMirror-trailingBreak:only-child)::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--text-tertiary);
+  font-weight: 400;
+  pointer-events: none;
+}
+
+/* Collapsed: only the title stays visible. */
+.carnet-doc .group[data-collapsed='true'] > .group-content > :not(:first-child) { display: none; }
+.carnet-doc .group[data-collapsed='true'] { padding-bottom: 0.2em; }
+
+.carnet-doc .group-hint {
+  display: inline-flex;
+  align-items: center;
+  margin: 0.1em 0 0.05em;
+  padding: 0 0.65em;
+  height: 1.6em;
+  font: inherit;
+  font-size: 0.78em;
+  line-height: 1;
+  color: var(--text-secondary);
+  background: var(--bg-subtle-hover);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.carnet-doc .group-hint:hover { color: var(--text); border-color: var(--border-strong); }
+.carnet-doc .group-hint:active { background: var(--bg-subtle-pressed); }
+
+/* Blocks opening the document (or a group body) don't need their top spacing. */
+.carnet-doc > .divider:first-child { margin-top: 0.2em; }
+.carnet-doc > .group:first-child { margin-top: 0.1em; }
+
+/* ---------------------------------------------------------------- editor chrome inside the doc */
+.carnet-doc .ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.carnet-doc .group.ProseMirror-selectednode { border-radius: var(--radius-lg); }
+
+.carnet-doc .ProseMirror-gapcursor::after { border-top-color: var(--text); }
+
+.prosemirror-dropcursor-block,
+.prosemirror-dropcursor-inline {
+  background-color: var(--accent) !important;
+  border-radius: 1px;
+}
+
+/* Search decorations (search.js). */
+.carnet-doc .search-match {
+  background-color: color-mix(in srgb, #f7c600 45%, transparent);
+  border-radius: 2px;
+}
+.carnet-doc .search-match-current {
+  background-color: color-mix(in srgb, #ff8c00 75%, transparent);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, #ff8c00 90%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .carnet-doc .spoiler,
+  .carnet-doc .group,
+  .carnet-doc .group-toggle,
+  .carnet-doc .group-toggle svg,
+  .carnet-doc .divider-toggle,
+  .carnet-doc .divider-toggle svg,
+  .carnet-doc .group-title { transition: none; }
+}
+
+@media print {
+  .carnet-doc .group-gutter,
+  .carnet-doc .group-hint,
+  .carnet-doc .divider-toggle,
+  .carnet-doc .divider-hint { display: none; }
+  .carnet-doc .group { border-color: var(--border-strong); padding-left: 0.6em; }
+  .carnet-doc .group::before { display: none; }
+}

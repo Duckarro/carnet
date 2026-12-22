@@ -1,0 +1,38 @@
+{
+  "name": "carnet",
+  "productName": "Carnet",
+  "version": "1.2.0",
+  "description": "Bloc-notes enrichi pour Windows 11",
+  "main": "src/main/main.js",
+  "author": "Carnet",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "start": "node build.mjs && electron .",
+    "dist": "node build.mjs && electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "@material-symbols/svg-400": "^0.51.0",
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-code-block-lowlight": "^3.35.2",
+    "@tiptap/extension-highlight": "^3.35.2",
+    "@tiptap/extensions": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
+    "dictionary-en": "^4.0.0",
+    "dictionary-fr": "^3.0.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
+    "esbuild": "^0.28.2",
+    "highlight.js": "^11.13.0",
+    "hunspell-asm": "^4.0.2",
+    "lowlight": "^3.3.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "electron-winstaller@5.4.0": true
+  },
+  "private": true
+}

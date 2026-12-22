@@ -1,0 +1,69 @@
+/* Owner align-accents: block alignment (ext/textAlign.js) and the accent dead-key hint (app/accents.js). */
+
+/* ---------------------------------------------------------------- alignment
+   Textblocks carry style="text-align:…" + data-align; the rules below repeat it so the alignment
+   survives any `text-align` set by other stylesheets, and add the justify refinements. */
+.carnet-doc [data-align='center'] { text-align: center; }
+.carnet-doc [data-align='right'] { text-align: right; }
+.carnet-doc [data-align='justify'] {
+  text-align: justify;
+  text-align-last: left; /* newspaper style: the last line of a paragraph is not stretched */
+  hyphens: auto; /* French hyphenation (html lang="fr") */
+  -webkit-hyphens: auto;
+}
+
+/* Divider = flex row "──── TITRE ──────": alignment moves the title along the rule. */
+.carnet-doc .divider[data-align='center']::before { flex: 1 1 0; min-width: 2em; }
+.carnet-doc .divider[data-align='right']::before { flex: 1 1 0; min-width: 2em; }
+.carnet-doc .divider[data-align='right']::after { flex: 0 0 1.25em; min-width: 0; }
+.carnet-doc .divider[data-align] > .divider-title { text-align: inherit; }
+
+/* ---------------------------------------------------------------- accent dead-key hint
+   Small pill shown above the status bar while an accent shortcut (Ctrl+' …) waits for its letter. */
+.accent-hint {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--statusbar-height, 28px) + 10px);
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 5px 12px 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-layer);
+  color: var(--text);
+  box-shadow: var(--shadow-flyout);
+  font: 12px/1.4 var(--font-ui);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+.accent-hint.is-visible { opacity: 1; transform: none; }
+.accent-hint[hidden] { display: none; }
+.accent-hint-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+}
+.accent-hint-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.accent-hint-sample { color: var(--text-secondary); letter-spacing: 0.04em; white-space: nowrap; }
+#app.settings-open ~ .accent-hint { bottom: 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .accent-hint { transition: none; }
+}
+@media print {
+  .accent-hint { display: none !important; }
+}

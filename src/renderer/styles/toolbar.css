@@ -1,0 +1,286 @@
+/* Formatting toolbar — Windows 11 Notepad / Fluent subtle buttons. Theme variables only.
+   Labeled dropdowns (icon + label + chevron), 32px high, 13px labels, Material Symbols 18px. */
+
+#toolbar.tb,
+.tb {
+  /* Width comes from the free space of the menu row, never from the content (overflow is measured). */
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--text);
+  -webkit-app-region: no-drag;
+}
+
+.tb-row {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 100%;
+}
+
+.tb-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.tb-group-nosep { padding-left: 2px; }
+.tb-group[hidden] { display: none; }
+
+.tb-sep {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--divider);
+}
+
+/* ---- Buttons ---------------------------------------------------------------------------------- */
+.tb-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  outline-offset: -2px;
+  transition: background-color 83ms linear;
+}
+.tb-btn .icon { flex: none; display: block; pointer-events: none; }
+.tb-btn:hover:not(:disabled),
+.tb-btn.is-open { background: var(--bg-subtle-hover); }
+.tb-btn:active:not(:disabled) { background: var(--bg-subtle-pressed); color: var(--text-secondary); }
+.tb-btn:disabled { color: var(--text-tertiary); opacity: 0.75; }
+
+/* Toggled state: subtle filled background, like Notepad's formatting bar. */
+.tb-btn.is-active,
+.tb-btn[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+.tb-btn.is-active:hover:not(:disabled),
+.tb-btn[aria-pressed='true']:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.tb-btn.is-active:active:not(:disabled) { background: color-mix(in srgb, var(--text) 6%, transparent); }
+
+.tb-chevron {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--text-secondary);
+}
+.tb-btn:disabled .tb-chevron { color: inherit; }
+
+/* ---- Labeled dropdown buttons: [icon] [label] [chevron] ---------------------------------------- */
+.tb-btn.tb-dd {
+  width: auto;
+  gap: 6px;
+  padding: 0 4px 0 8px;
+  white-space: nowrap;
+}
+.tb-dd-icon { display: inline-flex; align-items: center; flex: none; }
+.tb-dd-label {
+  font-size: 13px;
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tb-dd .tb-chevron { margin-left: -2px; }
+/* The style name has a fixed width so the row does not jump when the caret moves. */
+.tb-dd-style .tb-dd-label { width: 92px; text-align: left; }
+/* Dropdowns whose content is active (spoiler / code / list…) keep a lighter cue than toggles. */
+.tb-btn.tb-dd.is-active { background: color-mix(in srgb, var(--text) 6%, transparent); }
+
+/* Narrow window: labels are hidden first (the tooltip keeps the name). */
+.tb-btn.tb-dd.tb-nolabel { gap: 0; padding: 0 2px 0 7px; }
+.tb-btn.tb-dd.tb-nolabel .tb-dd-label { display: none; }
+
+/* ---- Highlight split button ------------------------------------------------------------------- */
+.tb-split {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  border-radius: var(--radius-sm);
+}
+.tb-split:hover:not(:has(:disabled)) { box-shadow: inset 0 0 0 1px var(--border); }
+.tb-btn.tb-split-main { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.tb-btn.tb-split-chevron { width: 20px; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; color: var(--text-secondary); }
+/* The highlighter icon's viewBox is 640 units wide: stroke widths are in those units (16 ≈ 0.45px at 18px). */
+.tb-split .ico-bar {
+  fill: var(--tb-hl, var(--highlight-yellow));
+  stroke: var(--border-strong);
+  stroke-width: 16;
+}
+.tb-btn:disabled .ico-bar { opacity: 0.5; }
+
+/* ---- Flyouts (dropdown menus, palette) — same look as base.css .ctx-menu ------------------------ */
+.tb-flyout {
+  position: fixed;
+  z-index: 10000;
+  padding: 4px;
+  background: var(--bg-layer);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-flyout);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  color: var(--text);
+  animation: ctx-in 120ms var(--ease);
+}
+.tb-flyout button {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  outline-offset: -2px;
+}
+
+.tb-menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  max-width: 380px;
+}
+.tb-menu-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  white-space: nowrap;
+}
+.tb-menu-item:hover:not(:disabled),
+.tb-menu-item:focus-visible { background: var(--bg-subtle-hover); }
+.tb-menu-item:active:not(:disabled) { background: var(--bg-subtle-pressed); }
+.tb-menu-item:disabled { color: var(--text-tertiary); }
+.tb-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.tb-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tb-menu-shortcut {
+  flex: none;
+  margin-left: 24px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.tb-menu-shortcut:empty { display: none; }
+.tb-menu-item:disabled .tb-menu-shortcut { color: var(--text-tertiary); }
+.tb-menu-sep { height: 1px; margin: 4px -4px; background: var(--divider); }
+
+/* Selected / active item: Fluent accent pill + subtle fill (the icon stays visible). */
+.tb-menu-item[aria-checked='true'] { background: var(--bg-subtle-hover); }
+.tb-menu-item[aria-checked='true']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.tb-menu-item[aria-checked='true']:disabled { color: var(--text-secondary); }
+
+/* Style menu: every entry is drawn in its own style. */
+.tb-style-menu { min-width: 260px; }
+.tb-style-item { min-height: 36px; }
+.tb-style-item .tb-menu-label { line-height: 1.25; padding: 3px 0; }
+.tb-style-h1 .tb-menu-label { font-family: var(--font-ui-display, var(--font-ui)); font-size: 22px; font-weight: 600; }
+.tb-style-h2 .tb-menu-label { font-family: var(--font-ui-display, var(--font-ui)); font-size: 18px; font-weight: 600; }
+.tb-style-h3 .tb-menu-label { font-size: 15px; font-weight: 600; }
+.tb-style-paragraph .tb-menu-label { font-size: 14px; }
+.tb-style-subtext .tb-menu-label { font-size: 12px; color: var(--text-secondary); }
+.tb-style-other .tb-menu-label { font-style: italic; }
+
+/* Palette: 5 swatches, then « Personnalisée… » and « Aucun surlignage » as menu rows. */
+.tb-palette { display: flex; flex-direction: column; padding: 8px 4px 4px; min-width: 188px; }
+.tb-swatches {
+  display: grid;
+  grid-template-columns: repeat(5, 28px);
+  gap: 6px;
+  justify-content: center;
+  padding: 0 4px 4px;
+}
+.tb-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+}
+.tb-swatch-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text);
+  transition: box-shadow 83ms linear;
+}
+.tb-swatch-dot .icon { visibility: hidden; }
+.tb-swatch[aria-checked='true'] .tb-swatch-dot .icon { visibility: visible; }
+.tb-swatch:hover .tb-swatch-dot,
+.tb-swatch:focus-visible .tb-swatch-dot {
+  box-shadow: inset 0 0 0 1px var(--border-strong), 0 0 0 2px var(--bg-layer), 0 0 0 3px var(--text-tertiary);
+}
+.tb-swatch[aria-checked='true'] .tb-swatch-dot {
+  box-shadow: inset 0 0 0 1px var(--border-strong), 0 0 0 2px var(--bg-layer), 0 0 0 3.5px var(--text);
+}
+.tb-swatch:focus-visible { outline: 0; }
+.tb-palette .tb-menu-sep { margin: 4px -4px; }
+
+.tb-palette-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  white-space: nowrap;
+  color: var(--text);
+}
+.tb-palette-row:hover:not(:disabled),
+.tb-palette-row:focus-visible { background: var(--bg-subtle-hover); }
+.tb-palette-row:active:not(:disabled) { background: var(--bg-subtle-pressed); }
+.tb-palette-row:disabled { color: var(--text-tertiary); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-btn, .tb-swatch-dot { transition: none; }
+  .tb-flyout { animation: none; }
+}
+
+@media (forced-colors: active) {
+  .tb-btn.is-active, .tb-btn[aria-pressed='true'] { outline: 1px solid CanvasText; }
+  .tb-menu-item[aria-checked='true']::before { background: Highlight; forced-color-adjust: none; }
+  .tb-swatch-dot, .hl-swatch { forced-color-adjust: none; }
+}
