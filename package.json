@@ -1,7 +1,7 @@
 {
   "name": "carnet",
   "productName": "Carnet",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Bloc-notes enrichi pour Windows 11",
   "main": "src/main/main.js",
   "author": "Carnet",

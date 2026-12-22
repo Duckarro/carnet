@@ -31,7 +31,16 @@ jobs:
         run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
       - run: npm ci --no-audit --no-fund
       - run: node build.mjs
-      - name: Build and publish
-        run: npx --no-install electron-builder --win nsis --publish always
+      - name: Build the installer
+        run: npx --no-install electron-builder --win nsis --publish never
+      # One release with every file, made public only once they are all uploaded.
+      - name: Publish the release
+        shell: bash
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "release/Carnet-Setup-${GITHUB_REF_NAME#v}.exe" \
+            "release/Carnet-Setup-${GITHUB_REF_NAME#v}.exe.blockmap" \
+            release/latest.yml \
+            --repo "$GITHUB_REPOSITORY" --title "Carnet ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag --latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
