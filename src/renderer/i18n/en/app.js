@@ -88,6 +88,32 @@ export default {
   'Convertir en texte brut…': 'Convert to plain text…',
   'Activer la mise en forme…': 'Turn on formatting…',
 
+  // `.md` files
+  'Source Markdown': 'Markdown source',
+  'Affichage mis en forme': 'Formatted view',
+  'Fichier Markdown affiché avec sa mise en forme. Il reste enregistré au format .md.': 'Markdown file shown with its formatting. It is still saved in .md format.',
+  'Texte source du fichier Markdown, enregistré tel quel.': 'Source text of the Markdown file, saved as is.',
+  'Ce fichier Markdown est trop long pour être affiché avec sa mise en forme.': 'This Markdown file is too long to be shown with its formatting.',
+  'Le fichier est maintenant affiché avec sa mise en forme. Sélectionnez le texte à mettre en forme.': 'The file is now shown with its formatting. Select the text to format.',
+  'Enregistrer en Markdown ?': 'Save as Markdown?',
+  '« {name} » sera enregistré en .md, un format qui ne peut pas conserver :': '"{name}" will be saved as .md, a format that cannot keep:',
+  'Afficher la source Markdown ?': 'Show the Markdown source?',
+  'Le Markdown ne peut pas conserver :': 'Markdown cannot keep:',
+  'Cette mise en forme sera retirée du document. Le texte est conservé.': 'This formatting will be removed from the document. The text is kept.',
+  'Afficher la source': 'Show the source',
+  'Le texte est conservé. Le format Carnet (.carnet) garde toute la mise en forme.': 'The text is kept. The Carnet format (.carnet) keeps all the formatting.',
+  'Enregistrer en .md': 'Save as .md',
+  'Enregistrer en .carnet': 'Save as .carnet',
+  'l’alignement du texte': 'text alignment',
+  'le style des séparateurs': 'divider styles',
+  'le style des tableaux': 'table styles',
+  'les cellules fusionnées': 'merged cells',
+  'les listes et les blocs dans les tableaux': 'lists and blocks inside tables',
+  'la couleur du surlignage': 'highlight colors',
+  'Afficher les fichiers Markdown avec leur mise en forme': 'Show Markdown files with their formatting',
+  "Un fichier .md s'ouvre comme un document mis en forme et reste enregistré en .md. Désactivé, il s'ouvre comme du texte. Le choix se change aussi pour chaque fichier dans la barre d'état.":
+    'A .md file opens as a formatted document and is still saved as .md. When off, it opens as text. You can also switch each file from the status bar.',
+
   // Large-file mode
   "Fichier volumineux : la mise en forme et les liens enrichis sont désactivés pour garder l'édition fluide.":
     'Large file: formatting and rich links are turned off to keep editing smooth.',
@@ -150,6 +176,11 @@ export default {
   'Retour automatique à la ligne': 'Word wrap',
   'Ajuste les lignes longues à la largeur de la fenêtre.': 'Fits long lines to the width of the window.',
   'Correcteur orthographique': 'Spell check',
+  'Déplier automatiquement pendant la recherche': 'Auto unfold when searching',
+  "Ouvre les groupes, séparateurs et blocs de code repliés quand un résultat s'y trouve. Désactivé, la recherche passe ces résultats.": 'Opens collapsed groups, dividers and code blocks when they hold a result. When off, searching skips those results.',
+  '{n} résultat replié': '{n} collapsed result',
+  '{n} résultats repliés': '{n} collapsed results',
+  'Tous les résultats sont dans des éléments repliés.': 'Every result is inside a collapsed element.',
   'Souligne les mots mal orthographiés pendant la saisie.': 'Underlines misspelled words as you type.',
   'Raccourcis Markdown automatiques': 'Automatic Markdown shortcuts',
   'Taper **gras**, *italique*, # Titre, > citation ou - liste applique la mise en forme automatiquement.':
@@ -183,6 +214,7 @@ export default {
   "Couleur d'accent": 'Accent color',
   'Carnet (bleu)': 'Carnet (blue)',
   'Couleur de Windows': 'Windows color',
+  'Police du système': 'System font',
   'Personnalisée': 'Custom',
   'Le bleu de Windows 11, celui des icônes de Carnet.': "The Windows 11 blue of Carnet's icons.",
   "Suit la couleur d'accent choisie dans Paramètres Windows › Personnalisation › Couleurs.":

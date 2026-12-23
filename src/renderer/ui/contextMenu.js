@@ -10,6 +10,7 @@
 // rows never get indented when a format is active.
 
 import { icon } from './icons.js';
+import { platformKeys } from '../platform.js';
 
 let openMenus = [];
 let lastKey = 0; // time of the last key: a long menu then scrolls under a still pointer, which is not a hover
@@ -88,7 +89,7 @@ function buildMenu(items, level) {
         ? `<span class="ctx-icon ctx-check">${icon('check', 16)}</span>`
         : `<span class="ctx-icon">${item.icon || ''}</span>`;
     btn.innerHTML = `${lead}<span class="ctx-label">${escapeHtml(item.label)}</span>`
-      + (item.shortcut ? `<span class="ctx-shortcut">${escapeHtml(item.shortcut)}</span>` : '')
+      + (item.shortcut ? `<span class="ctx-shortcut">${escapeHtml(platformKeys(item.shortcut))}</span>` : '')
       + (item.submenu ? `<span class="ctx-chevron">${icon('chevronRight', 16)}</span>` : '');
     if (item.submenu) {
       btn.dataset.submenu = '1';

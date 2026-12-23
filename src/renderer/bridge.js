@@ -43,7 +43,7 @@ function createMockBridge() {
       return { ok: true, path, mtimeMs: Date.now() };
     },
     async saveFileDialog({ defaultPath, kind }) {
-      const ext = kind === 'carnet' ? '.carnet' : '.txt';
+      const ext = { carnet: '.carnet', markdown: '.md' }[kind] ?? '.txt';
       const base = (defaultPath || t('Sans titre')).replace(/\.[^.\\/]+$/, '');
       return `C:\\Mock\\${base.split(/[\\/]/).pop()}${ext}`;
     },
@@ -113,6 +113,7 @@ function createMockBridge() {
     async spellSuggest(_lang, word) { return [word.replace(/zz/g, 'z'), word.replace(/zz/g, '')]; },
     async addToDictionary() { return false; },
     async updateGet() { return { status: 'unsupported' }; },
+    async updateNotes() { return window.__carnetNotes || []; },
     onUpdateState(cb) { listeners.update = cb; window.__carnetUpdate = cb; return () => {}; },
     // UI language for main's native dialogs: nothing to tell in a browser.
     setLanguage() {},

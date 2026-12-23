@@ -91,7 +91,13 @@ function register({ ipcMain, winOf }) {
     try { return await fn(e, ...args); } catch { return fallback; }
   };
   let seeded = null;
+  // macOS has no Chromium dictionary to list: Carnet keeps its own there.
+  const own = process.platform === 'darwin' ? path.join(require('electron').app.getPath('userData'), 'dictionary.json') : null;
   const seed = (e) => {
+    if (own) {
+      seeded ??= fs.promises.readFile(own, 'utf8').then((s) => JSON.parse(s).forEach((w) => custom.add(String(w))), () => {}).catch(() => {});
+      return seeded;
+    }
     seeded ??= Promise.resolve(e.sender.session.listWordsInSpellCheckerDictionary())
       .then((l) => l.forEach((w) => custom.add(plain(w).toLowerCase())), () => {});
     return seeded;
@@ -101,7 +107,10 @@ function register({ ipcMain, winOf }) {
   ipcMain.handle('spell:addWord', safe(async (e, word) => {
     if (!isWord(word) || /\s/.test(word)) return false;
     const w = plain(word);
-    if (e.sender.session.addWordToSpellCheckerDictionary(w) === false) return false;
+    if (own) {
+      await seed(e);
+      await fs.promises.writeFile(own, JSON.stringify([...custom, w.toLowerCase()]));
+    } else if (e.sender.session.addWordToSpellCheckerDictionary(w) === false) return false;
     custom.add(w.toLowerCase());
     return true;
   }, false));

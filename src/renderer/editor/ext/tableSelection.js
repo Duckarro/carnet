@@ -6,6 +6,7 @@
 //   Entrée…: they all go through Selection.replace) never joins text across the edge of the table: see eraseAcross.
 // - Maj / Ctrl+Maj+arrows and Maj+Page précédente / suivante extend the selection cell by cell.
 // - Triple click selects the clicked line of a cell that has several.
+import { isMarkActive } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state';
 import { CellSelection, TableMap, cellAround, nextCell } from '@tiptap/pm/tables';
@@ -153,6 +154,22 @@ function cleanSelection(selection) {
   // prosemirror-tables brings the selection back to the first one.
   if (atEdge($to, h + 2, -1)) return null;
   return new CellSelection($a, $h);
+}
+
+/**
+ * Same answer as editor.isActive(<mark>, attrs). Selected cells are one range each and TipTap walks the document from its
+ * start for each of them (seconds in a table of thousands of rows): here every cell is walked once.
+ */
+export function markActive(editor, name, attrs) {
+  const { schema, doc, selection } = editor.state;
+  if (!(selection instanceof CellSelection)) return editor.isActive(name, attrs);
+  const cells = {
+    nodesBetween: (_from, _to, f) => selection.ranges.forEach(({ $from }) => {
+      $from.parent.nodesBetween(0, $from.parent.content.size, f, $from.pos);
+    }),
+  };
+  const all = { $from: { pos: 0 }, $to: { pos: doc.content.size } };
+  return isMarkActive({ schema, doc: cells, selection: { empty: false, ranges: [all] } }, name, attrs);
 }
 
 // ---------------------------------------------------------------------------------------------

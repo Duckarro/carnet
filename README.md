@@ -4,7 +4,7 @@
 
 A notepad for Windows 11 that stays close to the official Notepad and adds formatting: bold, headings, lists,
 checklists, tables, code blocks, spoilers, highlighting, collapsible dividers and groups, links and files shown as
-buttons, and a French / English spell checker.
+buttons, and a French / English spell checker. Markdown files (`.md`) open with their formatting and stay `.md` files.
 
 The interface is available in English and French (Settings › Language).
 

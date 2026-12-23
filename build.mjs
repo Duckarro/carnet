@@ -33,7 +33,7 @@ const options = {
   sourcemap: true,
   minify: !watch,
   legalComments: 'none',
-  loader: { '.svg': 'text', '.woff2': 'dataurl', '.png': 'dataurl' },
+  loader: { '.svg': 'text', '.woff2': 'dataurl', '.png': 'dataurl', '.md': 'text' },
   entryNames: '[name]',
   logLevel: 'info',
 };

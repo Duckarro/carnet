@@ -7,7 +7,9 @@
 //
 // State sent to every window ('update:state'):
 //   { status: 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error' | 'unsupported',
-//     version?, percent? }
+//     version?, percent?, manual? }
+// The notes of the versions between the installed one and the available one are read on demand ('update:notes'):
+//   [{ version, html }] (the text of the GitHub releases, made from CHANGELOG.md), newest first.
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -19,6 +21,11 @@ let state = { status: 'idle' };
 let updater = null;
 let installAt = 0;                      // time of the click on « Redémarrer »
 let deps = null;
+let notes = [];
+
+// macOS only installs updates of applications signed with a paid Apple certificate: the page is opened instead.
+const MANUAL = process.platform === 'darwin';
+const DOWNLOAD_PAGE = 'https://github.com/Duckarro/carnet/releases/latest';
 
 function set(next) {
   state = next;
@@ -38,8 +45,13 @@ function load() {
   updater.autoInstallOnAppQuit = true;  // only ever installs what the user chose to download
   updater.allowDowngrade = false;
   updater.allowPrerelease = false;
+  updater.fullChangelog = true;         // releaseNotes: one entry per version that is not installed yet
   updater.logger = null;
-  updater.on('update-available', (i) => set({ status: 'available', version: i.version }));
+  updater.on('update-available', (i) => {
+    notes = (Array.isArray(i.releaseNotes) ? i.releaseNotes : []).slice(0, 30)
+      .map((n) => ({ version: String(n?.version ?? ''), html: String(n?.note ?? '').slice(0, 20000) }));
+    set({ status: 'available', version: i.version, manual: MANUAL });
+  });
   updater.on('update-not-available', () => set({ status: 'none' }));
   updater.on('download-progress', (p) => set({ status: 'downloading', version: state.version, percent: Math.round(p.percent || 0) }));
   updater.on('update-downloaded', (i) => set({ status: 'ready', version: i.version }));
@@ -61,6 +73,7 @@ async function check() {
 
 async function download() {
   if (state.status !== 'available') return state;
+  if (MANUAL) { await require('electron').shell.openExternal(DOWNLOAD_PAGE); return state; }
   set({ status: 'downloading', version: state.version, percent: 0 });
   try { await load().downloadUpdate(); } catch { /* 'error' event */ }
   return state;
@@ -87,6 +100,7 @@ function register(d) {
   deps = d;
   const guard = (fn, fallback) => (e) => (d.winOf(e) ? fn() : fallback);
   d.ipcMain.handle('update:get', guard(() => state, null));
+  d.ipcMain.handle('update:notes', guard(() => notes, []));
   d.ipcMain.handle('update:check', guard(check, null));
   d.ipcMain.handle('update:download', guard(download, null));
   d.ipcMain.handle('update:install', guard(install, false));

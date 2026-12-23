@@ -50,6 +50,7 @@ export default {
   'Adresse non valide. Exemple : https://exemple.fr': 'Invalid address. Example: https://example.com',
   // Toasts
   'Fichier introuvable : {path}': 'File not found: {path}',
+  'Titre introuvable dans ce document : {href}': 'No such heading in this document: {href}',
   "Impossible d'ouvrir « {name} » : {error}": 'Could not open “{name}”: {error}',
   "Impossible d'ouvrir « {name} ».": 'Could not open “{name}”.',
   'Adresse non valide : {href}': 'Invalid address: {href}',

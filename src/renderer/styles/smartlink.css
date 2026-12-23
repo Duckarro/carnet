@@ -7,7 +7,7 @@
   align-items: baseline;
   gap: 0.3em;
   box-sizing: border-box;
-  max-width: min(40ch, 100%);
+  max-width: min(40ch, calc(100% - 0.4em)); /* its margins must fit in the line too */
   height: 1.45em;
   padding: 0 0.45em;
   margin: 0 0.06em;
@@ -151,4 +151,8 @@
     background: none;
     border-color: currentColor;
   }
+  /* Selected element (link, code block…): its ring is for the screen. */
+  .carnet-doc .ProseMirror-selectednode,
+  .carnet-doc .code-block:is(.is-node-selected, .ProseMirror-selectednode),
+  .ProseMirror .smart-link.ProseMirror-selectednode { outline: none; box-shadow: none; }
 }

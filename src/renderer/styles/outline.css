@@ -149,7 +149,7 @@
 
 .ol-h1 .ol-text { font-weight: 600; }
 .ol-h2 .ol-text { font-weight: 500; }
-.ol-h3 .ol-text { color: var(--text-secondary); }
+.ol-h3 .ol-text, .ol-h4 .ol-text, .ol-h5 .ol-text, .ol-h6 .ol-text { color: var(--text-secondary); }
 .ol-divider .ol-text { font-weight: 700; }
 .ol-group .ol-text { font-weight: 600; }
 

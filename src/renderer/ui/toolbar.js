@@ -28,7 +28,9 @@ import { t, onLanguageChange } from '../i18n.js';
 import { pickColor, getRecentColors } from './colorPicker.js';
 import { createTablePicker } from './tablePicker.js';
 import { TABLE_LIMITS, tableInfo } from '../editor/ext/table.js';
+import { markActive } from '../editor/ext/tableSelection.js';
 import { tableContextItems } from '../editor/ext/tableMenu.js'; // used at run time only (import cycle)
+import { IS_MAC, IS_POSIX, platformKeys } from '../platform.js';
 
 // UI language: every label below is French source text, translated with t() when it is shown (never cached),
 // and createToolbar re-applies its texts on onLanguageChange.
@@ -67,7 +69,7 @@ export function formatShortcut(pm) {
 /** French shortcut notation ('Ctrl+Maj+5', 'Suppr') → the current UI language ('Ctrl+Shift+5', 'Del'). */
 export function shortcutLabel(fr) {
   if (!fr) return '';
-  return String(fr).split('+').map((k) => {
+  return platformKeys(String(fr).split('+').map((k) => {
     switch (k) {
       case 'Maj': return t('Maj');
       case 'Suppr': return t('Suppr');
@@ -75,7 +77,7 @@ export function shortcutLabel(fr) {
       case 'Entrée': return t('Entrée');
       default: return k;
     }
-  }).join('+');
+  }).join('+'));
 }
 const kbd = shortcutLabel;
 
@@ -98,7 +100,7 @@ const SHORTCUTS = {
   bulletList: 'Ctrl+Maj+8',
   // StarterKit's Mod-Shift-7 is the æ/œ accent dead key (Ctrl+&): the ordered list is rebound to Mod-Shift-9.
   orderedList: 'Ctrl+Maj+9',
-  taskList: 'Ctrl+Maj+4',
+  taskList: formatShortcut(editorModule.CHECK_LIST_SHORTCUT) || 'Ctrl+Maj+4',
   link: 'Ctrl+K',
 };
 
@@ -182,12 +184,17 @@ export function normalizeUrl(input) {
   return url.href;
 }
 
-/** Returns a normalized absolute Windows path (drive or UNC) or null. */
+/** Returns a normalized absolute path (Windows: drive or UNC; macOS and Linux: "/…" or "~/…") or null. */
 export function normalizeWindowsPath(input) {
   let s = String(input ?? '').trim();
   s = s.replace(/^"(.*)"$/s, '$1').replace(/^'(.*)'$/s, '$1').trim();
   if (/^file:\/\/\//i.test(s)) {
-    try { s = decodeURIComponent(s.slice(8)); } catch { return null; }
+    try { s = decodeURIComponent(s.slice(IS_POSIX ? 7 : 8)); } catch { return null; }
+  }
+  if (IS_POSIX && /^~?\//.test(s)) {
+    if (/[\n\r\0]/.test(s)) return null;
+    s = s.replace(/\/{2,}/g, '/');
+    return s.length > 2 ? s.replace(/\/$/, '') : s;
   }
   if (!s || /[\n\r<>|*?"]/.test(s)) return null;
   s = s.replace(/\//g, '\\');
@@ -359,7 +366,7 @@ function toContextItem(it) {
 }
 
 function ariaShortcut(s) {
-  return String(s).replace(/Ctrl/g, 'Control').replace(/Maj/g, 'Shift');
+  return String(s).replace(/Ctrl/g, IS_MAC ? 'Meta' : 'Control').replace(/Maj/g, 'Shift');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -579,7 +586,7 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
       isEnabled: (ed, can) => {
         if (!def.commands.every((n) => hasCommand(ed, n))) return false;
         if (def.can && can) {
-          try { return def.can(can) !== false; } catch { return true; }
+          try { return def.can(can, ed) !== false; } catch { return true; }
         }
         return true;
       },
@@ -599,8 +606,9 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
 
   const markDef = (id, label, shortcut, iconName, command, mark) => ({
     id, label, shortcut, icon: iconName, toggle: true, commands: [command],
-    can: (can) => can[command](),
-    isActive: (ed) => ed.isActive(mark),
+    // can.toggle…() without its own ed.isActive(mark): a mark that is there can be removed.
+    can: (can, ed) => markActive(ed, mark) || can[command.replace('toggle', 'set')](),
+    isActive: (ed) => markActive(ed, mark),
     run: () => exec(id, command),
   });
 
@@ -766,7 +774,7 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
   controls.push({
     el: hlMain,
     isEnabled: (ed, can) => hasCommand(ed, 'setHighlight') && (!can || safeCan(() => can.setHighlight({ color: lastHighlightColor() }))),
-    isActive: (ed) => ed.isActive('highlight'),
+    isActive: (ed) => markActive(ed, 'highlight'),
   });
   controls.push({ el: hlMore, isEnabled: (ed) => hasCommand(ed, 'setHighlight') });
 
@@ -852,7 +860,7 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
   controls.push({
     el: ddText.btn,
     isEnabled: (ed) => ['toggleSpoiler', 'toggleCode', 'unsetAllMarks'].some((n) => hasCommand(ed, n)),
-    isActive: (ed) => ed.isActive('spoiler') || ed.isActive('code'),
+    isActive: (ed) => markActive(ed, 'spoiler') || markActive(ed, 'code'),
   });
 
   // ---- "Paragraphe" dropdown: quote, lists (mini text is in the Style menu) ----------------
@@ -1387,6 +1395,7 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
   }
 
   function setEnabled(value) {
+    if (enabled === !!value) return; // the app calls update() right after
     enabled = !!value;
     update(enabled ? (lastEditor || liveEditor()) : lastEditor);
   }

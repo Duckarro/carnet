@@ -1,4 +1,4 @@
-// Update button (menu row, left of the settings button) and the « Mises à jour » row of the settings page.
+// Update and « Changelog » buttons (menu row, left of the settings button) and the « Mises à jour » row of the settings page.
 // All the work happens in src/main/updater.js; nothing is downloaded without a click.
 import { bridge } from '../bridge.js';
 import { t, onLanguageChange } from '../i18n.js';
@@ -26,7 +26,8 @@ export function updateTexts(s = current) {
   switch (s.status) {
     case 'checking': return { text: t('Recherche en cours…'), action: t('Vérifier'), busy: true };
     case 'none': return { text: t('Carnet est à jour.'), action: t('Vérifier'), busy: false };
-    case 'available': return { text: t('La version {version} est disponible.', v), action: t('Télécharger'), busy: false };
+    // macOS: the application is not signed, so the new version is downloaded from the browser.
+    case 'available': return { text: s.manual ? t('La version {version} est disponible sur la page de téléchargement.', v) : t('La version {version} est disponible.', v), action: t('Télécharger'), busy: false };
     case 'downloading': return { text: t('Téléchargement de la version {version} : {percent} %', v), action: t('Télécharger'), busy: true };
     case 'ready': return { text: t('La version {version} est prête. Vos onglets seront rouverts après le redémarrage.', v), action: t('Redémarrer'), busy: false };
     case 'error': return { text: t('Impossible de rechercher les mises à jour. Vérifiez votre connexion.'), action: t('Réessayer'), busy: false };
@@ -35,8 +36,15 @@ export function updateTexts(s = current) {
   }
 }
 
-/** Creates the button in `container`, before `before`. Hidden while there is nothing to install. */
-export function createUpdateButton(container, before) {
+/** Creates the buttons in `container`, before `before`. Hidden while there is nothing to install. */
+export function createUpdateButton(container, before, { showChangelog }) {
+  const notesBtn = document.createElement('button');
+  notesBtn.type = 'button';
+  notesBtn.className = 'update-notes-btn';
+  notesBtn.textContent = 'Changelog';
+  notesBtn.hidden = true;
+  container.insertBefore(notesBtn, before);
+  notesBtn.addEventListener('click', () => showChangelog());
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'update-btn';
@@ -47,10 +55,13 @@ export function createUpdateButton(container, before) {
   const render = () => {
     const s = current;
     btn.hidden = !['available', 'downloading', 'ready'].includes(s.status);
+    notesBtn.hidden = btn.hidden;
     if (btn.hidden) return;
+    notesBtn.title = t('Voir ce que change la version {version}', { version: s.version || '' });
     btn.disabled = s.status === 'downloading';
     btn.textContent = s.status === 'available' ? t('Mettre à jour')
       : s.status === 'ready' ? t('Redémarrer pour mettre à jour') : t('{n} %', { n: s.percent || 0 });
+    btn.dataset.short = s.status === 'ready' ? t('Redémarrer') : ''; // narrow windows (app.css)
     btn.title = updateTexts(s).text;
   };
   const apply = (s) => {

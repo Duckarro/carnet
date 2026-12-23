@@ -137,6 +137,7 @@ function openDialog({ title, buttons, build, onClose }) {
       e.preventDefault();
       finish('cancel');
     } else if (e.key === 'Enter' && !e.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (e.repeat) { e.preventDefault(); return; } // the held key that opened the dialog must not answer it
       const a = document.activeElement;
       if (a && a.tagName === 'BUTTON' && card.contains(a)) {
         if (a.dataset.id === 'confirm') { e.preventDefault(); tryConfirm(); }
@@ -221,6 +222,25 @@ export function confirmDialog({
       onClose: (result) => {
         resolve(checkbox && typeof checkbox === 'object' ? { result, checked: !!box?.checked } : result);
       },
+    });
+  });
+}
+
+/**
+ * Dialog around any content: `body` is a DOM element, scrolled when it is too tall. buttons: see openDialog.
+ * @returns {Promise<string>} id of the button ('cancel' for Escape)
+ */
+export function contentDialog({ title = '', body, buttons, className = '' }) {
+  return enqueue((resolve) => {
+    openDialog({
+      title,
+      buttons,
+      build: ({ content, card }) => {
+        if (className) card.classList.add(className);
+        content.appendChild(body);
+        return { initialFocus: null };
+      },
+      onClose: resolve,
     });
   });
 }

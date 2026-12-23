@@ -4,6 +4,7 @@
 // from the Apparence section, with a breadcrumb header and a back arrow like Windows 11 Settings sub-pages.
 import { APP_VERSION } from '../version.js';
 import { updateAction, updateTexts, onUpdateState } from './updates.js';
+import { showChangelog } from './changelog.js';
 import { getSettings, setSetting, onSettingsChange } from './settings.js';
 import { state, emit } from './state.js';
 import * as docs from './documents.js';
@@ -17,8 +18,11 @@ import {
 import { pickColor } from '../ui/colorPicker.js';
 import { confirmDialog, isDialogOpen } from '../ui/dialogs.js';
 import { t, getLocale, onLanguageChange, LANGUAGES, normalizeLanguage } from '../i18n.js';
+import { IS_POSIX } from '../platform.js';
 
-const FALLBACK_FONTS = [
+const FALLBACK_FONTS = IS_POSIX ? [
+  'system-ui', 'Helvetica Neue', 'Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Menlo', 'DejaVu Sans', 'DejaVu Sans Mono', 'Courier New',
+] : [
   'Segoe UI Variable Text', 'Segoe UI', 'Calibri', 'Cambria', 'Consolas', 'Cascadia Code', 'Cascadia Mono',
   'Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Courier New',
 ];
@@ -168,7 +172,9 @@ function pageHtml() {
         <h2 class="set-section">${escapeHtml(t('Texte'))}</h2>
         ${toggleHtml('wordWrap', t('Retour automatique à la ligne'), t('Ajuste les lignes longues à la largeur de la fenêtre.'), 'wordWrap')}
         ${toggleHtml('spellcheck', t('Correcteur orthographique'), t('Souligne les mots mal orthographiés pendant la saisie.'), 'spellcheck')}
+        ${toggleHtml('searchUnfold', t('Déplier automatiquement pendant la recherche'), t("Ouvre les groupes, séparateurs et blocs de code repliés quand un résultat s'y trouve. Désactivé, la recherche passe ces résultats."), 'unfoldSearch')}
         ${toggleHtml('markdownShortcuts', t('Raccourcis Markdown automatiques'), t('Taper **gras**, *italique*, # Titre, > citation ou - liste applique la mise en forme automatiquement.'), 'markdown')}
+        ${toggleHtml('markdownFormatted', t('Afficher les fichiers Markdown avec leur mise en forme'), t("Un fichier .md s'ouvre comme un document mis en forme et reste enregistré en .md. Désactivé, il s'ouvre comme du texte. Le choix se change aussi pour chaque fichier dans la barre d'état."), 'textFormat')}
         <div class="set-card set-expander" data-section="accents">
           <button type="button" class="set-row set-expander-head" aria-expanded="false" aria-controls="set-accents-body">
             <span class="set-icon">${ic('keyboard', 24)}</span>
@@ -198,6 +204,7 @@ function pageHtml() {
             <div class="set-title">${escapeHtml(t('Version de Carnet'))}</div>
             <div class="set-desc set-update-text" aria-live="polite"></div>
           </div>
+          <button type="button" class="te-btn" data-action="changelog">Changelog</button>
           <button type="button" class="te-btn set-update-btn" data-action="update"></button>
         </div>
         ${toggleHtml('autoUpdateCheck', t('Rechercher les mises à jour au démarrage'), t("Demande à GitHub s'il existe une nouvelle version. Rien n'est téléchargé sans votre accord."), 'globe')}
@@ -409,7 +416,7 @@ export function createSettingsView(appEl) {
     if (!famSel) return;
     const cur = getSettings().fontFamily;
     const all = list.includes(cur) || !cur ? list : [cur, ...list];
-    famSel.innerHTML = all.map((f) => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`).join('');
+    famSel.innerHTML = all.map((f) => `<option value="${escapeHtml(f)}">${escapeHtml(f === 'system-ui' ? t('Police du système') : f)}</option>`).join('');
     famSel.value = cur;
   }
 
@@ -498,6 +505,7 @@ export function createSettingsView(appEl) {
     if (action) {
       const a = action.dataset.action;
       if (a === 'update') updateAction();
+      else if (a === 'changelog') showChangelog();
       else if (a === 'pick-accent') pickAccent(action);
       else if (a === 'pick-token') pickToken(action);
       else if (a === 'reset-token') resetToken(action);

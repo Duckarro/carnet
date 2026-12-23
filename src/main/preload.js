@@ -68,6 +68,7 @@ contextBridge.exposeInMainWorld('carnet', {
   addToDictionary: (word) => invoke('spell:addWord', String(word ?? '')),
   // Updates (src/main/updater.js): state { status, version?, percent? }.
   updateGet: () => invoke('update:get'),
+  updateNotes: () => invoke('update:notes'), // [{ version, html }] of the versions not installed yet
   updateCheck: () => invoke('update:check'),
   updateDownload: () => invoke('update:download'),
   updateInstall: () => invoke('update:install'),

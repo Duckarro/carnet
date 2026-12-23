@@ -1,12 +1,13 @@
 // Small shared helpers for the app shell (paths, formatting, throttling, icons with fallbacks).
 import { icon } from '../ui/icons.js';
 import { t, tp, getLanguage, getLocale } from '../i18n.js';
+import { IS_MAC, IS_POSIX } from '../platform.js';
 
 export function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
 
-// ---- Windows paths ----------------------------------------------------------------------------
+// ---- paths ------------------------------------------------------------------------------------
 
 export function basename(path) {
   if (!path) return '';
@@ -18,7 +19,7 @@ export function dirname(path) {
   if (!path) return '';
   const s = String(path);
   const i = Math.max(s.lastIndexOf('\\'), s.lastIndexOf('/'));
-  return i <= 0 ? '' : s.slice(0, i);
+  return i <= 0 ? (s[0] === '/' ? '/' : '') : s.slice(0, i);
 }
 
 export function extname(path) {
@@ -36,10 +37,15 @@ export function stripExt(name) {
 export function withExt(path, ext) {
   const dir = dirname(path);
   const base = stripExt(basename(path)) || t('Sans titre');
-  return dir ? `${dir}\\${base}${ext}` : `${base}${ext}`;
+  const sep = dir.includes('/') && !dir.includes('\\') ? '/' : '\\';
+  return dir ? `${dir === '/' ? '' : dir}${sep}${base}${ext}` : `${base}${ext}`;
 }
 
 export function normPath(p) {
+  if (IS_POSIX) { // Linux tells "a.txt" from "A.txt"
+    const s = String(p || '').replace(/\/+$/, '');
+    return IS_MAC ? s.toLowerCase() : s;
+  }
   return String(p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
 }
 

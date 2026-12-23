@@ -12,6 +12,7 @@
 import { TextSelection } from '@tiptap/pm/state';
 import { icon } from './icons.js';
 import { t, onLanguageChange } from '../i18n.js';
+import { shownText } from '../editor/ext/smartlink.js';
 
 const MIN_WIDTH = 200;
 const MAX_WIDTH = 480;
@@ -61,9 +62,9 @@ export function collectOutline(doc) {
       }
       const hidden = parentHidden || sectionHidden;
       if (name === 'heading') {
-        const level = Math.min(3, Math.max(1, Number(child.attrs.level) || 1));
+        const level = Math.min(6, Math.max(1, Number(child.attrs.level) || 1));
         if (!hidden) {
-          entries.push({ type: 'heading', level, text: cleanText(child.textContent), pos, depth, indent: depth + level - 1, scopeEnd });
+          entries.push({ type: 'heading', level, text: cleanText(shownText(child)), pos, depth, indent: depth + level - 1, scopeEnd });
         }
         return;
       }
@@ -74,7 +75,7 @@ export function collectOutline(doc) {
         const end = pos + child.nodeSize;
         const titleNode = child.firstChild && child.firstChild.type.name === 'groupTitle' ? child.firstChild : null;
         if (!hidden) {
-          entries.push({ type: 'group', level: 0, text: cleanText(titleNode?.textContent), pos, depth, indent: depth, scopeEnd: end, collapsed });
+          entries.push({ type: 'group', level: 0, text: cleanText(titleNode && shownText(titleNode)), pos, depth, indent: depth, scopeEnd: end, collapsed });
         }
         walk(child, pos + 1, depth + 1, end, hidden || collapsed);
         return;

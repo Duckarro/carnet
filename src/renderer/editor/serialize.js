@@ -11,13 +11,14 @@ import { APP_VERSION } from '../version.js';
 import { tokenizeInline } from './ext/smartlink.js';
 import { repairTables } from './ext/table.js'; // used at run time only (import cycle)
 import { t } from '../i18n.js';
+import { IS_POSIX } from '../platform.js';
 
 // ---------------------------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------------------------
 
-/** Lines that may contain a URL or a Windows path (cheap pre-filter before tokenizeInline). */
-const LINK_HINT = /[:\\]|www\./i;
+/** Lines that may contain a URL or a path (cheap pre-filter before tokenizeInline). */
+const LINK_HINT = IS_POSIX ? /[:\\/]|www\./i : /[:\\]|www\./i;
 
 const DIVIDER_FALLBACK = '─'.repeat(40);
 
@@ -174,7 +175,7 @@ function forEachBlock(node, { table, block }) {
 }
 
 /** Rows on a grid: every line has one entry per column, null where a merged cell runs through. */
-function tableGrid(rows) {
+export function tableGrid(rows) {
   const covered = []; // column -> rows still covered by a merged cell above
   return rows.map((row) => {
     const line = [];
@@ -693,7 +694,7 @@ function cellMdLines(node) {
 }
 
 /** Alignment shared by every filled cell of a column: 'center' | 'right' | null. */
-function columnAlign(grid, col) {
+export function columnAlign(grid, col) {
   let align;
   for (const line of grid) {
     const cell = line[col];

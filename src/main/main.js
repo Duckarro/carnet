@@ -18,6 +18,7 @@ const updater = require('./updater');
 
 const { t } = i18n;
 
+const IS_MAC = process.platform === 'darwin';
 const APP_ID = 'com.carnet.notepad';
 const IS_DEV = !app.isPackaged;
 const SMOKE_TEST = process.env.CARNET_SMOKE_TEST === '1';
@@ -37,6 +38,41 @@ if (SMOKE_TEST) {
 app.setAppUserModelId(APP_ID);
 app.enableSandbox();
 Menu.setApplicationMenu(null); // no default menu (and none of its Ctrl+R / zoom accelerators)
+
+/**
+ * macOS always shows a menu bar, and copy / paste / quit only work through it. Carnet's own menus stay in its
+ * window: this one holds what the system expects. ⌘ shortcuts reach the page first (app/shortcuts.js).
+ */
+function setMacMenu() {
+  if (!IS_MAC) return;
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: 'Carnet', submenu: [
+      { role: 'about', label: t('À propos de Carnet') },
+      { type: 'separator' },
+      { role: 'hide', label: t('Masquer Carnet') },
+      { role: 'hideOthers', label: t('Masquer les autres') },
+      { role: 'unhide', label: t('Tout afficher') },
+      { type: 'separator' },
+      { role: 'quit', label: t('Quitter Carnet') },
+    ] },
+    { label: t('Édition'), submenu: [
+      { role: 'undo', label: t('Annuler la frappe') },
+      { role: 'redo', label: t('Rétablir') },
+      { type: 'separator' },
+      { role: 'cut', label: t('Couper') },
+      { role: 'copy', label: t('Copier') },
+      { role: 'paste', label: t('Coller') },
+      { role: 'selectAll', label: t('Tout sélectionner') },
+    ] },
+    { role: 'window', label: t('Fenêtre'), submenu: [
+      { role: 'minimize', label: t('Placer dans le Dock') },
+      { role: 'zoom', label: t('Réduire/Agrandir') },
+      { role: 'togglefullscreen', label: t('Plein écran') },
+      { type: 'separator' },
+      { role: 'front', label: t('Tout ramener au premier plan') },
+    ] },
+  ]));
+}
 
 // ---------------------------------------------------------------------------------------------
 // Command line
@@ -97,7 +133,7 @@ function resolveFileArgs(args, cwd) {
     }
     i++;
   }
-  return [...new Map(out.map((p) => [p.toLowerCase(), p])).values()];
+  return [...new Map(out.map((p) => [process.platform === 'linux' ? p : p.toLowerCase(), p])).values()];
 }
 
 /** Reads the given paths for the renderer. Missing files become empty "new" documents. */
@@ -367,7 +403,7 @@ function createWindow({ files: fileList = [], secondary = false, sessionKey = nu
   const { bounds, maximized } = initialBounds(secondary || isSecondarySlot);
   const dark = nativeTheme.shouldUseDarkColors;
   const mica = supportsMica();
-  const devIcon = path.join(__dirname, '..', '..', 'build', 'icon.ico');
+  const devIcon = path.join(__dirname, '..', '..', 'build', process.platform === 'win32' ? 'icon.ico' : 'icon-512.png');
 
   const win = new BrowserWindow({
     ...bounds,
@@ -377,7 +413,9 @@ function createWindow({ files: fileList = [], secondary = false, sessionKey = nu
     title: 'Carnet',
     icon: IS_DEV && fs.existsSync(devIcon) ? devIcon : undefined,
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#00000000', symbolColor: symbolColorFor(dark), height: TITLE_BAR_HEIGHT },
+    titleBarOverlay: IS_MAC ? { height: TITLE_BAR_HEIGHT }
+      : { color: '#00000000', symbolColor: symbolColorFor(dark), height: TITLE_BAR_HEIGHT },
+    trafficLightPosition: IS_MAC ? { x: 14, y: 13 } : undefined,
     backgroundMaterial: mica ? 'mica' : undefined,
     // The renderer paints the chrome opaque (Notepad's dark strip #101010); Mica only shows while resizing.
     backgroundColor: mica ? '#00000000' : (dark ? '#101010' : '#eeeeee'),
@@ -396,7 +434,7 @@ function createWindow({ files: fileList = [], secondary = false, sessionKey = nu
       safeDialogs: true,
     },
   });
-  win.setMenu(null);
+  if (!IS_MAC) win.setMenu(null);
   windows.add(win);
   const wc = win.webContents;
   const wcId = wc.id;
@@ -799,11 +837,27 @@ function runSmokeTest(win) {
 
 /**
  * Reads the UI language from the saved renderer settings (state file 'settings', key 'language').
+ * First launch (nothing saved at all): French when the system is displayed in French, English otherwise. It is
+ * saved at once, for the renderer and the next launches. A copy already used without a saved language stays
+ * in French, the former default.
  * Synchronous on purpose (a tiny file, read once): startup ordering stays exactly as before.
  */
 function loadSavedLanguage() {
+  if (isFirstLaunch()) {
+    const first = /^fr\b/i.test(app.getLocale()) ? 'fr' : 'en';
+    i18n.setLanguage(first);
+    files.writeStateSync('settings', { language: first });
+    return;
+  }
   const { language } = readSettingsSync();
   if (typeof language === 'string') i18n.setLanguage(language);
+}
+
+/** No state file yet: Carnet was never used by this Windows user. */
+function isFirstLaunch() {
+  try {
+    return fs.readdirSync(path.join(app.getPath('userData'), 'state')).length === 0;
+  } catch (err) { return err.code === 'ENOENT'; }
 }
 
 /** The saved renderer settings ({} when there are none yet or they are unreadable). */
@@ -820,6 +874,15 @@ const gotLock = SMOKE_TEST || app.requestSingleInstanceLock({ argv: process.argv
 if (!gotLock) {
   app.quit();
 } else {
+  // macOS gives the files to open in an event, before 'ready' when they start the application.
+  const early = [];
+  app.on('open-file', (e, file) => {
+    e.preventDefault();
+    if (!app.isReady() || !windows.size) { early.push(file); if (app.isReady()) createWindow({ files: early.splice(0) }); return; }
+    const win = targetWindow();
+    focusWindow(win);
+    deliverFiles(win, [file]);
+  });
   // Files requested by later launches (file association, "Ouvrir avec", IFEO redirect…).
   app.on('second-instance', (_e, argv, workingDirectory, additionalData) => {
     const data = additionalData && Array.isArray(additionalData.argv) ? additionalData : null;
@@ -840,13 +903,15 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     loadSavedLanguage(); // before any native dialog can show
+    setMacMenu();
+    i18n.onLanguageChange(setMacMenu);
     setupSession();
     registerIpc();
     nativeTheme.on('updated', broadcastTheme);
     systemPreferences.on('accent-color-changed', broadcastTheme);
     systemPreferences.on('color-changed', broadcastTheme);
 
-    const initial = resolveFileArgs(fileArgsFrom(process.argv), process.cwd());
+    const initial = [...resolveFileArgs(fileArgsFrom(process.argv), process.cwd()), ...early.splice(0)];
     const win = createWindow({ files: initial });
     if (SMOKE_TEST) runSmokeTest(win);
     else loadSecondaryKeys().then(restoreSecondaryWindows).catch((err) => console.error('[carnet] windows restore failed:', err && err.message));

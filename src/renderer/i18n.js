@@ -10,6 +10,7 @@
 // each `export default { 'French text': 'English text', … }`), merged by src/renderer/i18n/en/index.js.
 // Never translate document content (what the user typed, file names, the text written into files).
 import EN from './i18n/en/index.js';
+import { platformText } from './platform.js';
 
 export const LANGUAGES = Object.freeze([
   { id: 'fr', label: 'Français' },
@@ -60,7 +61,7 @@ export function t(fr, vars) {
     if (Object.prototype.hasOwnProperty.call(dict, src)) out = dict[src];
     else if (src && !missing.has(src)) { missing.add(src); console.debug('[i18n] missing', lang, JSON.stringify(src)); }
   }
-  return fill(out, vars);
+  return fill(platformText(src, out, lang), vars);
 }
 
 /** Plural form: picks `one` or `other` (French source texts) by `count`, then translates. */

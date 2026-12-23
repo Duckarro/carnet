@@ -23,7 +23,13 @@
 }
 html.electron #titlebar {
   /* Native caption buttons (Window Controls Overlay) live on the right. */
-  padding-right: calc(100vw - env(titlebar-area-width, calc(100vw - 140px)) + 8px);
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px)) + 8px);
+  padding-left: calc(env(titlebar-area-x, 0px) + 4px); /* on the left on some Linux desktops */
+}
+html.electron.mac #titlebar {
+  /* Close, minimize and zoom buttons on the left; none in full screen. */
+  padding-right: 8px;
+  padding-left: calc(env(titlebar-area-x, 76px) + 4px);
 }
 
 #tabstrip {
@@ -235,9 +241,25 @@ html.electron #titlebar {
   font-weight: 600;
   white-space: nowrap;
 }
-.update-btn[hidden] { display: none; }
+.update-btn[hidden], .update-notes-btn[hidden] { display: none; }
+.update-notes-btn {
+  height: 28px;
+  padding: 0 10px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+}
+.update-notes-btn:hover { background: color-mix(in srgb, transparent 92%, var(--text)); }
 .update-btn:hover:not(:disabled) { filter: brightness(1.08); }
 .update-btn:disabled { opacity: 0.75; }
+@media (max-width: 760px) {
+  .update-btn:not([data-short=""]) { font-size: 0; }
+  .update-btn:not([data-short=""])::after { content: attr(data-short); font-size: 14px; }
+}
 
 /* ============================================================================================
    Workspace / editor hosts
@@ -884,17 +906,32 @@ button.set-row:active { background: var(--bg-subtle-pressed); }
   .set-nav-value .set-accent-name { display: none; }
 }
 
+.print-copy { display: none; } /* text of a large file, on paper only (app/largeFile.js) */
+
 /* ============================================================================================
    Printing: only the active document
    ============================================================================================ */
 @media print {
   #titlebar, #menurow, #findbar, #outline, #statusbar, .settings-view, #overlay-root, .large-banner,
   .ctx-menu { display: none !important; }
+  :root { --zoom: 1 !important; } /* the zoom is for the screen */
   html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
   #app { position: static; display: block; }
   #workspace, #editors { display: block; overflow: visible; background: transparent; }
   .editor-host { position: static; overflow: visible; }
   .editor-host > .carnet-doc { padding: 0; min-height: 0; caret-color: transparent !important; }
-  #editors.nowrap .editor-host > .carnet-doc { white-space: pre-wrap; width: auto; }
-  .large-textarea { height: auto; overflow: visible; }
+  #editors.nowrap .editor-host > .carnet-doc.ProseMirror { white-space: pre-wrap; overflow-wrap: break-word; word-wrap: break-word; width: auto; }
+  /* A textarea only prints what it shows: its text is copied next to it. */
+  .large-textarea { display: none; }
+  .large-host { display: block; }
+  .print-copy {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: var(--editor-font);
+    font-size: var(--editor-size);
+    line-height: 1.5;
+    tab-size: 4;
+    color: var(--text);
+  }
 }

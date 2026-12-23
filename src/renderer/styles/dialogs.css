@@ -226,6 +226,38 @@ html[data-theme='dark'] {
 }
 .dlg-footer .dlg-btn { flex: 0 1 auto; min-width: 120px; max-width: 220px; }
 
+/* « Changelog » (app/changelog.js): only the list scrolls */
+.dlg-changelog { width: 548px; }
+.dlg-changelog .dlg-content { display: flex; flex-direction: column; overflow: hidden; padding: 24px 0 0; }
+.dlg-changelog .dlg-title { padding: 0 24px; }
+.cl-body {
+  min-height: 0;
+  overflow: auto;
+  padding: 0 24px 20px;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  user-select: text;
+  outline-offset: -2px;
+}
+.cl-version + .cl-version { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--divider); }
+.cl-heading { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 16px; font-weight: 600; line-height: 22px; }
+.cl-tag {
+  padding: 0 8px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.cl-subheading { margin: 10px 0 4px; font-size: 14px; font-weight: 600; }
+.cl-text { margin: 0 0 6px; }
+.cl-empty { color: var(--text-secondary); }
+.cl-list { margin: 0; padding: 0 0 0 20px; }
+.cl-list li { margin: 0 0 4px calc(var(--depth, 0) * 18px); }
+.cl-body code { padding: 0 4px; border-radius: 3px; background: var(--ctl-fill-hover); font-family: Consolas, monospace; font-size: 13px; }
+
 @keyframes dlg-smoke-in { from { opacity: 0; } }
 @keyframes dlg-smoke-out { to { opacity: 0; } }
 @keyframes dlg-in { from { opacity: 0; transform: scale(1.05); } }

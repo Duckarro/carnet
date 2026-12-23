@@ -65,7 +65,9 @@ export function clipboardTextParser(text, $context, _plain, view) {
   const schema = view.state.schema;
   const paragraph = schema.nodes.paragraph;
   const marks = $context.marks();
-  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+  let plain = String(text ?? '').replace(/\r\n?/g, '\n');
+  if (tableDepth($context) > 0) plain = plain.replace(/\n$/, ''); // spreadsheets end every copy with a line break
+  const lines = plain.split('\n');
   const nodes = lines.map((line) => paragraph.create(null, line ? schema.text(line, marks) : null));
   // open on both sides: the first line joins the text before the caret, the last the text after it
   return new Slice(Fragment.fromArray(nodes), 1, 1);

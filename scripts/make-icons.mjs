@@ -1,11 +1,10 @@
 // Builds Carnet's icon files from SVG artwork:
 //   build/icon.ico        application (window, taskbar, shortcuts, installer)  16 20 24 32 40 48 64 96 128 256
 //   build/icon.png        256 px PNG,  build/icon-512.png  512 px PNG
+//   build/icon-source.svg  the app icon as an SVG (512)
 //   build/carnet-doc.ico  .carnet documents             (same sizes)
 //   build/text-doc.ico    .txt / .md / .log documents   (same sizes)
-// Artwork: build/icon-source.svg (512 master of the app icon, edit it in any SVG editor) is used from 64 px up
-// and as the badge of the 96+ px document icons; scripts/icon-art.mjs holds the hand-tuned 16-48 px versions
-// and the document pages. The SVGs are rasterized by Chromium in a hidden Electron window
+// Artwork: scripts/icon-art.mjs. The SVGs are rasterized by Chromium in a hidden Electron window
 // (scripts/rasterize-svg.cjs), then PNG/ICO files are encoded here (Node built-ins only).
 //
 // Usage:  node scripts/make-icons.mjs [--png <dir>]
@@ -149,15 +148,54 @@ function rasterize(jobs) {
 
 // ---------------------------------------------------------------------------------------------
 
-const source = readFileSync(join(OUT, 'icon-source.svg'), 'utf8');
+/**
+ * The 32 px frame, computed so that the Windows 11 taskbar shows `target` (the 24 px frame) exactly. At 100 % the
+ * taskbar never uses the 24 px frame of a classic application: it takes the 32 px one and shrinks it, 4 pixels into 3,
+ * with the weights below (measured on screen captures), which blurs any ordinary 32 px drawing. So: the image closest
+ * to `natural` (the 32 px drawing) among those whose shrunk version is `target`.
+ */
+const SHRINK = [[3 / 4, 1 / 4, 0, 0], [0, 1 / 3, 2 / 3, 0], [0, 0, 1 / 12, 11 / 12]];
+function taskbarFrame(target, natural) {
+  const premultiplied = (rgba) => Float64Array.from(rgba, (v, i) => (i % 4 === 3 ? v / 255 : (v * rgba[i - (i % 4) + 3]) / 65025));
+  const wanted = premultiplied(target);
+  const start = premultiplied(natural);
+  const image = Float64Array.from(start);
+  const weight = (out, src) => (src >> 2 === Math.floor(out / 3) ? SHRINK[out % 3][src & 3] : 0);
+  const taps = Array.from({ length: 24 }, (_, o) => Array.from({ length: 32 }, (__, i) => [i, weight(o, i)]).filter(([, w]) => w));
+  const KEEP = 0.04; // pull towards the natural drawing: less gives a closer match but garish edges in the 32 px frame itself
+  let worst = 0;
+  for (let pass = 0; pass < 4000; pass++) {
+    const step = new Float64Array(image.length);
+    worst = 0;
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) for (let c = 0; c < 4; c++) {
+      let v = -wanted[(y * 24 + x) * 4 + c];
+      for (const [j, wy] of taps[y]) for (const [i, wx] of taps[x]) v += wy * wx * image[(j * 32 + i) * 4 + c];
+      worst = Math.max(worst, Math.abs(v));
+      for (const [j, wy] of taps[y]) for (const [i, wx] of taps[x]) step[(j * 32 + i) * 4 + c] += wy * wx * v;
+    }
+    for (let p = 0; p < image.length; p += 4) {
+      const next = (k) => image[p + k] - step[p + k] - KEEP * (image[p + k] - start[p + k]);
+      const alpha = Math.min(1, Math.max(0, next(3)));
+      for (let k = 0; k < 3; k++) image[p + k] = Math.min(alpha, Math.max(0, next(k)));
+      image[p + 3] = alpha;
+    }
+  }
+  console.log(`32 px frame: the taskbar shows the 24 px drawing within ${Math.round(worst * 255)}/255`);
+  return Buffer.from(Array.from(image, (v, i) => {
+    const a = image[i - (i % 4) + 3];
+    return Math.round(i % 4 === 3 ? v * 255 : a ? (v / a) * 255 : 0);
+  }));
+}
+
 const VARIANTS = [
-  ['app', 'icon.ico', (size) => appSvg(size, source)],
-  ['carnet', 'carnet-doc.ico', (size) => docSvg('carnet', size, source)],
-  ['text', 'text-doc.ico', (size) => docSvg('text', size, source)],
+  ['app', 'icon.ico', appSvg],
+  ['carnet', 'carnet-doc.ico', (size) => docSvg('carnet', size)],
+  ['text', 'text-doc.ico', (size) => docSvg('text', size)],
 ];
-const jobs = [{ id: 'app-512', size: 512, svg: appSvg(512, source) }];
+const jobs = [{ id: 'app-512', size: 512, svg: appSvg(512) }];
 for (const [name, , svg] of VARIANTS) for (const size of SIZES) jobs.push({ id: `${name}-${size}`, size, svg: svg(size) });
 const pixels = rasterize(jobs);
+pixels.set('app-32', taskbarFrame(pixels.get('app-24'), pixels.get('app-32')));
 
 mkdirSync(OUT, { recursive: true });
 for (const [name, file] of VARIANTS) {
@@ -167,6 +205,7 @@ for (const [name, file] of VARIANTS) {
 writeFileSync(join(OUT, 'icon.png'), encodePng(256, pixels.get('app-256')));
 writeFileSync(join(OUT, 'icon-512.png'), encodePng(512, pixels.get('app-512')));
 console.log('build/icon.png (256), build/icon-512.png (512)');
+writeFileSync(join(OUT, 'icon-source.svg'), `${appSvg(512)}\n`);
 
 if (pngDir) {
   mkdirSync(pngDir, { recursive: true });

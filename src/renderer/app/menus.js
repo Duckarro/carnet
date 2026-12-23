@@ -73,7 +73,7 @@ function fileMenu() {
       { label: t('Texte brut (.txt)…'), icon: ico('text'), action: cmd('exportText') },
       { label: t('Markdown (.md)…'), icon: ico('copyMarkdown'), disabled: !ed, action: cmd('exportMarkdown') },
     ] },
-    { label: t('Convertir en texte brut'), icon: ico('convertToText'), disabled: !ed || tab?.mode !== 'rich', action: cmd('convertToPlain') },
+    { label: t('Convertir en texte brut'), icon: ico('convertToText'), disabled: !ed || tab?.mode !== 'rich' || tab.kind === 'markdown', action: cmd('convertToPlain') },
     'separator',
     { label: t('Imprimer…'), icon: ico('print'), shortcut: 'Ctrl+P', disabled: !tab, action: cmd('print') },
     'separator',
@@ -114,6 +114,7 @@ function editMenu() {
 
 // Toggles keep their icon (drawn in a "pressed" square when on, contextMenu.js).
 function viewMenu() {
+  const tab = activeTab();
   const ed = getEditor();
   const sections = docHasCollapsibles(ed);
   const z = getSetting('zoom') || 100;
@@ -127,6 +128,7 @@ function viewMenu() {
     { label: t('Retour automatique à la ligne'), icon: ico('wordWrap'), checked: !!getSetting('wordWrap'), action: cmd('toggleWordWrap') },
     { label: t('Plan du document'), icon: ico('outline'), shortcut: t('Ctrl+Maj+O'), checked: !!getSetting('outline'), action: cmd('toggleOutline') },
     { label: t('Afficher le contenu masqué'), icon: ico('eye'), checked: !!getSetting('showSpoilers'), action: cmd('toggleSpoilers') },
+    ...(tab?.kind === 'markdown' ? [{ label: t('Source Markdown'), icon: ico('markdown'), checked: tab.mode !== 'rich', action: cmd('markdownSource') }] : []),
     'separator',
     { label: t('Réduire tout'), icon: ico('collapseAll'), disabled: !sections, action: cmd('collapseAll') },
     { label: t('Développer tout'), icon: ico('expandAll'), disabled: !sections, action: cmd('expandAll') },

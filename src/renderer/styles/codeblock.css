@@ -174,10 +174,6 @@ html[data-theme='dark'] {
 .carnet-doc .code-block.is-collapsed .code-block-body { display: none; }
 .carnet-doc .code-block.is-collapsed .code-block-header { border-bottom-color: transparent; }
 @media (prefers-reduced-motion: reduce) { .carnet-doc .code-block-fold .icon { transition: none; } }
-@media print {
-  .carnet-doc .code-block-fold { display: none; }
-  .carnet-doc .code-block.is-collapsed .code-block-body { display: flex; }
-}
 
 /* ---------- Body: gutter + code ---------- */
 .carnet-doc .code-block .code-block-body {
@@ -511,19 +507,17 @@ html[data-theme='dark'] {
   .carnet-doc .code-block {
     break-inside: avoid;
   }
+  /* Taller than most of a page: starts where it is and goes on over the next pages. */
+  .carnet-doc .code-block.is-long { break-inside: auto; }
+  .carnet-doc .code-block .code-block-header { break-after: avoid; }
 
-  .carnet-doc .code-block-copy,
+  .carnet-doc .code-block .code-block-header :is(.code-block-copy, .code-block-fold),
   .carnet-doc .code-block-lang-chevron,
   .carnet-doc .code-block-gutter {
     display: none;
   }
 
-  .carnet-doc .code-block-body {
-    overflow: visible;
-  }
-
-  .carnet-doc .code-block .code-block-pre,
-  .carnet-doc .code-block .code-block-code {
-    white-space: pre-wrap;
-  }
+  /* Whole code, collapsed or not; long lines wrap instead of being cut. */
+  #editors .carnet-doc .code-block .code-block-body { display: block; overflow: visible; }
+  #editors .carnet-doc .code-block :is(.code-block-pre, .code-block-code) { white-space: pre-wrap; overflow-wrap: anywhere; }
 }

@@ -1,4 +1,4 @@
-# Builds the installer from the public source and publishes it as a GitHub release.
+# Builds Carnet for Windows, macOS and Linux from the public source and publishes it as a GitHub release.
 # Runs only when a version tag (v1.2.3) is pushed by someone with write access to the repository.
 name: Release
 on:
@@ -13,11 +13,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    runs-on: windows-latest
+  build:
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    permissions:
-      contents: write   # create the release
     steps:
       # Actions are pinned to a commit so that a moved tag can't change what runs here.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,17 +31,40 @@ jobs:
         shell: bash
         run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
       - run: npm ci --no-audit --no-fund
-      - run: node build.mjs
-      - name: Build the installer
-        run: npx --no-install electron-builder --win nsis --publish never
-      # One release with every file, made public only once they are all uploaded.
-      - name: Publish the release
-        shell: bash
+      - name: Build the packages of this system
+        run: npm run dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.os }}
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            release/Carnet-*.*
+            release/latest*.yml
+
+  # One release with every file, made public only once all the systems are built.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # create the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          merge-multiple: true
+      # The same text is shown in the application before an update.
+      - name: Publish the release with the notes of this version from CHANGELOG.md
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            "release/Carnet-Setup-${GITHUB_REF_NAME#v}.exe" \
-            "release/Carnet-Setup-${GITHUB_REF_NAME#v}.exe.blockmap" \
-            release/latest.yml \
-            --repo "$GITHUB_REPOSITORY" --title "Carnet ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag --latest
+          version="${GITHUB_REF_NAME#v}"
+          node scripts/release-notes.mjs "$version" > "$RUNNER_TEMP/notes.md"
+          ls -l files
+          for f in "Carnet-Setup-$version.exe" latest.yml latest-linux.yml "Carnet-$version-mac-arm64.dmg" "Carnet-$version-mac-x64.dmg"; do test -f "files/$f"; done
+          gh release create "$GITHUB_REF_NAME" files/* \
+            --repo "$GITHUB_REPOSITORY" --title "Carnet $version" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag --latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

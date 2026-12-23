@@ -5,7 +5,7 @@
 | [Electron](https://www.electronjs.org), electron-builder, electron-updater | MIT |
 | [TipTap](https://tiptap.dev), [ProseMirror](https://prosemirror.net) | MIT |
 | [highlight.js](https://highlightjs.org) | BSD-3-Clause |
-| [lowlight](https://github.com/wooorm/lowlight), esbuild | MIT |
+| [lowlight](https://github.com/wooorm/lowlight), [markdown-it](https://github.com/markdown-it/markdown-it), esbuild | MIT |
 | [hunspell-asm](https://github.com/kwonoj/hunspell-asm) (MIT) with [Hunspell](https://hunspell.github.io) | MPL-1.1 / GPL-2.0 / LGPL-2.1 |
 | French dictionary ([dictionary-fr](https://github.com/wooorm/dictionaries), Dicollecte / Grammalecte) | MPL-2.0 |
 | English dictionary ([dictionary-en](https://github.com/wooorm/dictionaries), SCOWL) | MIT and BSD |

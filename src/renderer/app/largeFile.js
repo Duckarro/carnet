@@ -36,6 +36,19 @@ export function createLargeHost(text, { wrap, spellcheck, onInput, onSelection, 
   return { host, textarea };
 }
 
+/** Printing: a textarea only prints the lines it shows, so the active one is printed as a copy (app.css, @media print). */
+export function setupLargePrint() {
+  window.addEventListener('beforeprint', () => {
+    const textarea = document.querySelector('.large-host:not([hidden]) > .large-textarea');
+    if (!textarea) return;
+    const copy = document.createElement('div');
+    copy.className = 'print-copy';
+    copy.textContent = textarea.value;
+    textarea.after(copy);
+  });
+  window.addEventListener('afterprint', () => document.querySelectorAll('.print-copy').forEach((el) => el.remove()));
+}
+
 /** Language switch: re-labels the banner of a large-file host (the textarea and its undo history are kept). */
 export function relabelLargeHost(host, label) {
   const span = host?.querySelector?.('.large-banner-text');

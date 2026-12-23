@@ -91,6 +91,10 @@ function snapshotTab(tab, { discard = false } = {}) {
     if (dirty || !tab.path) entry.doc = docJSON(tab);
   }
   if (!entry.path && !entry.doc && entry.text === undefined) return null;
+  if (entry.doc && typeof tab.mdDisk === 'string') {
+    entry.mdDisk = tab.mdDisk;
+    if (tab.md) entry.mdSource = tab.md.source; // text the formatted draft was made from
+  }
   return entry;
 }
 
@@ -194,11 +198,12 @@ export function watchSession() {
 // Restore
 // ---------------------------------------------------------------------------------------------
 
-function cleanJSONFromFile(fd) {
+function cleanJSONFromFile(fd, mode) {
   if (!fd || typeof fd.content !== 'string') return null;
   try {
     if (fd.kind === 'carnet' || extname(fd.path) === '.carnet') return parseCarnet(fd.content, getCarnetSchema()).doc;
     if (fd.tooLarge) return null;
+    if (mode === 'rich' && docs.isMarkdownPath(fd.path)) return docs.formattedMarkdown(fd.content, fd.path)?.content ?? null;
     return textToDocJSON(fd.content);
   } catch { return null; }
 }
@@ -227,7 +232,7 @@ const hasCache = (entry) => entry.doc != null || typeof entry.text === 'string';
 function restoreEntry(entry, fd, { unknown = false } = {}) {
   // Clean file: re-read from disk.
   if (entry.path && fd && !entry.dirty) {
-    const tab = docs.tabFromFileData(fd);
+    const tab = docs.tabFromFileData(fd, { view: entry.kind === 'markdown' ? entry.mode : undefined });
     if (entry.spellLang) docs.setDocumentLanguage(tab, entry.spellLang);
     return { tab, diskChanged: false };
   }
@@ -241,10 +246,15 @@ function restoreEntry(entry, fd, { unknown = false } = {}) {
   // external change is reported (checkDiskChanges) instead of being silently overwritten later.
   const diskChanged = !!(entry.dirty && fd && entry.mtimeMs && fd.mtimeMs && Math.abs(fd.mtimeMs - entry.mtimeMs) > 1);
   const fileIsCarnet = fd ? (fd.kind === 'carnet' || extname(fd.path) === '.carnet') : entry.kind === 'carnet';
+  // A draft of a `.txt` or `.carnet` file never becomes one, whatever its mode.
+  const isMd = entry.kind !== 'carnet' && typeof entry.text !== 'string' && !!entry.path && docs.isMarkdownPath(entry.path)
+    && (entry.kind === 'markdown' || entry.mode !== 'rich');
+  const mdDisk = isMd ? fd?.content ?? entry.mdDisk : undefined;
+  const mdSource = entry.mdSource ?? entry.mdDisk ?? mdDisk;
   const common = {
     path: entry.path || null,
     title: entry.title,
-    kind: entry.kind === 'carnet' ? 'carnet' : 'text',
+    kind: entry.kind === 'carnet' ? 'carnet' : isMd ? 'markdown' : 'text',
     encoding: entry.encoding,
     eol: entry.eol,
     bom: entry.bom,
@@ -262,13 +272,15 @@ function restoreEntry(entry, fd, { unknown = false } = {}) {
     // No readable file: the cached text is the only copy, so the tab stays dirty.
     if (unreachable) tab.large.savedText = null;
   } else {
-    const savedContent = fd ? cleanJSONFromFile(fd) : null;
+    const savedContent = fd ? cleanJSONFromFile(fd, isMd ? entry.mode : null) : null;
     tab = docs.createTab({
       ...common,
       mode: entry.mode === 'rich' ? 'rich' : 'plain',
       content: entry.doc,
+      mdDisk,
+      markdown: isMd && entry.mode === 'rich' && typeof mdSource === 'string' ? docs.formattedMarkdown(mdSource, entry.path)?.markdown : undefined,
       savedContent: entry.path ? savedContent : null,
-      savedMode: fd ? (fileIsCarnet ? 'rich' : 'plain') : (entry.savedMode || entry.mode),
+      savedMode: isMd ? entry.mode : fd ? (fileIsCarnet ? 'rich' : 'plain') : (entry.savedMode || entry.mode),
       forceDirty: (!!entry.dirty || unreachable) && !(entry.path && savedContent),
     });
   }

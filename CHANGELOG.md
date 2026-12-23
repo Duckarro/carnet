@@ -1,0 +1,39 @@
+# Changelog
+
+## Unreleased
+
+- Markdown files (`.md`) now open with their formatting: headings, lists, check lists, tables, code, quotes, links.
+  They are still saved as `.md`, and only the parts you change are rewritten. The status bar switches between the
+  formatted view and the Markdown source, and a setting opens them as text by default.
+- Search also finds the text shown on links, and the document outline shows it. The outline lists all six heading levels.
+- New, simpler application icon that stays sharp in the taskbar. The icons of `.carnet` and text files match it.
+- Code blocks: typing a quote, a backtick or an opening bracket over selected text now puts the pair around it instead
+  of replacing it, like in VS Code.
+- New setting "Auto unfold when searching". When it is off, searching skips what is inside collapsed groups, dividers
+  and code blocks instead of opening them.
+- New "Changelog" button next to the update button and in the settings: see what an update changes before installing it.
+- The installer and the first launch now follow the display language of Windows: French, or English for every other
+  language. Copies already installed keep their language.
+- Printing: long lines are no longer cut, in code blocks or when word wrap is off, and files over 3 MB are printed whole.
+- Printing: collapsed groups and dividers are printed with their content. The zoom, search highlights and on-screen
+  buttons no longer show on paper.
+- Pasting from Word, LibreOffice and Google Docs: lists stay lists, check lists keep their boxes, and blank lines are no
+  longer doubled.
+- Pasting from Excel and Word: no more extra empty row or line, and a merged cell is pasted as its text.
+- Selecting, coloring and undoing in very large tables freezes the window far less.
+
+## 1.3.0
+
+- Tables: insert them from a grid, move rows and columns by dragging, resize columns, merge cells, sort, and choose
+  colors, borders, striped rows and headers.
+- Tables can be copied to and pasted from spreadsheets, and converted from and to text.
+- New highlighter icons.
+
+## 1.2.1
+
+- Each release is now published once, with all its files.
+
+## 1.2.0
+
+- First public version.
+- Carnet can update itself: a button appears when a new version is available, and nothing is downloaded without a click.

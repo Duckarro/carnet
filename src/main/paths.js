@@ -1,5 +1,5 @@
 'use strict';
-// Windows path helpers: path detection inside free text, file info, shell icons, and the
+// Path helpers (Windows, macOS, Linux): path detection inside free text, file info, shell icons, and the
 // "open / show in folder / open external" shell actions.
 
 const fsp = require('node:fs/promises');
@@ -8,6 +8,9 @@ const os = require('node:os');
 const { fileURLToPath } = require('node:url');
 const { frenchError } = require('./files');
 const { t } = require('./i18n');
+
+const WIN = process.platform === 'win32';
+const P = WIN ? path.win32 : path.posix;
 
 const FS_TIMEOUT_MS = 2500; // unreachable network shares can block for a long time
 const MAX_FS_CHECKS = 30;
@@ -42,8 +45,8 @@ function expandEnv(str) {
   });
 }
 
-/** Normalizes to an absolute Windows path with backslashes, or returns null. */
-function normalizeWinPath(input) {
+/** Normalizes to an absolute path of this system (Windows: with backslashes; elsewhere "~/" is the home folder), or returns null. */
+function normalizePath(input) {
   if (typeof input !== 'string') return null;
   let p = input.trim();
   if (!p) return null;
@@ -51,6 +54,10 @@ function normalizeWinPath(input) {
   // the network (never touched without a confirmed click). Decoding a leftover file: prefix here would give
   // a path it did not check ("file:file://host/share").
   if (/^file:/i.test(p)) return null;
+  if (!WIN) {
+    p = p.replace(/^~(?=$|\/)/, () => os.homedir());
+    return p.startsWith('/') && !p.includes('\0') ? path.posix.normalize(p) : null;
+  }
   // Only a leading %VAR% that holds a local folder: never build a remote path out of variables.
   p = p.replace(/^%([A-Za-z_][A-Za-z0-9_()]*)%(?=$|[\\/])/, (m, name) => {
     const v = process.env[name];
@@ -77,7 +84,7 @@ function normalizeWinPath(input) {
 // ---------------------------------------------------------------------------------------------
 
 async function pathInfo(input) {
-  const p = normalizeWinPath(input);
+  const p = normalizePath(input);
   const st = p ? await safeStat(p) : null;
   if (!st) return { exists: false, isDir: false, size: 0, mtimeMs: 0 };
   return { exists: true, isDir: st.isDirectory(), size: st.isDirectory() ? 0 : st.size, mtimeMs: st.mtimeMs };
@@ -114,9 +121,13 @@ function trimTrailingPunct(s) {
 
 /**
  * Parses the root of a path at the start of `text`.
- * @returns {{ root: string, rawLen: number } | null} `root` always ends with a backslash.
+ * @returns {{ root: string, rawLen: number } | null} `root` always ends with a separator.
  */
 function parseRoot(text) {
+  if (!WIN) {
+    if (/^~\/+/.test(text)) return { root: `${os.homedir().replace(/\/+$/, '')}/`, rawLen: /^~\/+/.exec(text)[0].length };
+    return text[0] === '/' ? { root: '/', rawLen: /^\/+/.exec(text)[0].length } : null;
+  }
   let m = /^([a-zA-Z]):[\\/]+/.exec(text);
   if (m) return { root: `${m[1].toUpperCase()}:\\`, rawLen: m[0].length };
   m = /^[\\/]{2}([^\\/\s<>"|?*:]+)[\\/]([^\\/\s<>"|?*:]+)(?:[\\/]+|(?=$|[\s.,;:!?)\]}»'"]))/.exec(text);
@@ -124,7 +135,7 @@ function parseRoot(text) {
   m = /^%([A-Za-z_][A-Za-z0-9_()]*)%(?:[\\/]+|(?=$|[\s.,;:!?)\]}»'"]))/.exec(text);
   if (m) {
     const val = process.env[m[1]];
-    const expanded = val ? normalizeWinPath(val) : null;
+    const expanded = val ? normalizePath(val) : null;
     if (!expanded || !/^[A-Za-z]:/.test(expanded)) return null; // never a remote folder
     return { root: expanded.endsWith('\\') ? expanded : `${expanded}\\`, rawLen: m[0].length };
   }
@@ -139,10 +150,10 @@ function scanRegion(text, from) {
   return text.slice(from, end);
 }
 
-const joinRoot = (root, rel) => (rel ? root + rel.replace(/\//g, '\\').replace(/\\{2,}/g, '\\') : root);
+const joinRoot = (root, rel) => (!WIN ? root + rel.replace(/\/{2,}/g, '/') : rel ? root + rel.replace(/\//g, '\\').replace(/\\{2,}/g, '\\') : root);
 
 /** "C:\" keeps its slash; "\\srv\share\" or "C:\Users\me\" lose the trailing one. */
-const stripTrailingSlash = (p) => (/^[A-Z]:\\$/.test(p) ? p : p.replace(/\\+$/, ''));
+const stripTrailingSlash = (p) => (/^(?:[A-Z]:\\|\/)$/.test(p) ? p : p.replace(WIN ? /\\+$/ : /\/+$/, ''));
 
 /**
  * Best-effort end of a path in `rest` when nothing (deeper) exists on disk: just after the first
@@ -181,20 +192,20 @@ async function resolveCandidate(text) {
   const rootStat = await safeStat(root);
 
   let dirEnd = 0; // chars of `rest` covered by the deepest existing directory (incl. separators)
-  let dirPath = root; // always ends with a backslash
+  let dirPath = root; // always ends with a separator
   if (rootStat && rootStat.isDirectory()) {
     // 1. Deepest existing directory.
     for (let i = 0; i < rest.length && checks < MAX_FS_CHECKS - 1; i++) {
       if (!SEP.test(rest[i])) continue;
       const segment = rest.slice(dirEnd, i);
       // Windows silently strips trailing dots/spaces, which would make "C:\dir." look valid.
-      if (!segment || (/[. ]$/.test(segment) && segment !== '.' && segment !== '..')) break;
+      if (!segment || (WIN && /[. ]$/.test(segment) && segment !== '.' && segment !== '..')) break;
       checks++;
       const st = await safeStat(joinRoot(root, rest.slice(0, i)));
       if (!st || !st.isDirectory()) break;
       let j = i;
       while (j < rest.length && SEP.test(rest[j])) j++;
-      dirPath = `${joinRoot(root, rest.slice(0, i))}\\`;
+      dirPath = `${joinRoot(root, rest.slice(0, i))}${P.sep}`;
       dirEnd = j;
       i = j - 1;
     }
@@ -205,11 +216,12 @@ async function resolveCandidate(text) {
       checks++;
       const entries = await safeReaddir(dirPath);
       if (entries) {
-        const lowerTail = tail.toLowerCase();
+        const fold = process.platform === 'linux' ? (s) => s : (s) => s.toLowerCase();
+        const lowerTail = fold(tail);
         let best = '';
         for (const name of entries) {
           if (name.length <= best.length || name.length > tail.length) continue;
-          if (!lowerTail.startsWith(name.toLowerCase())) continue;
+          if (!lowerTail.startsWith(fold(name))) continue;
           const next = tail[name.length];
           if (next === undefined || BOUNDARY.test(next)) best = name;
         }
@@ -226,14 +238,14 @@ async function resolveCandidate(text) {
         return { path: stripTrailingSlash(dirPath), length: rawLen + len };
       }
       const rel = rest.slice(0, dirEnd) + g;
-      return { path: path.win32.normalize(joinRoot(root, rel)), length: rawLen + rel.length };
+      return { path: P.normalize(joinRoot(root, rel)), length: rawLen + rel.length };
     }
   }
 
   // 4. Best effort: nothing below the root exists.
   const guessed = rest.slice(0, guessEnd(rest)).replace(/[\\/]+$/, '');
   if (!guessed) return rootStat ? { path: stripTrailingSlash(root), length: rawLen } : null;
-  return { path: path.win32.normalize(joinRoot(root, guessed)), length: rawLen + guessed.length };
+  return { path: P.normalize(joinRoot(root, guessed)), length: rawLen + guessed.length };
 }
 
 async function resolveFileUrl(text) {
@@ -246,7 +258,7 @@ async function resolveFileUrl(text) {
   } catch {
     return null;
   }
-  const norm = normalizeWinPath(p);
+  const norm = normalizePath(p);
   return norm ? { path: norm, length: raw.length } : null;
 }
 
@@ -254,7 +266,7 @@ async function resolveFileUrl(text) {
 // paths:icon
 // ---------------------------------------------------------------------------------------------
 
-const PER_PATH_EXT = new Set(['.exe', '.lnk', '.ico', '.url', '.cur', '.ani', '.scr', '.appref-ms']);
+const PER_PATH_EXT = new Set(['.app', '.exe', '.lnk', '.ico', '.url', '.cur', '.ani', '.scr', '.appref-ms']);
 const iconCache = new Map(); // key -> Promise<string|null>
 let dummyDir = null;
 
@@ -286,7 +298,7 @@ async function dummyIcon(ext, isDir) {
 }
 
 function getFileIcon(input) {
-  const p = normalizeWinPath(input);
+  const p = normalizePath(input);
   if (!p) return Promise.resolve(null);
   const ext = path.win32.extname(p).toLowerCase();
   const key0 = PER_PATH_EXT.has(ext) ? `path:${p.toLowerCase()}` : null;
@@ -335,6 +347,9 @@ const RISKY_EXT = new Set(`
   chm hlp mht mhtml its rdp ica job ins isp crx vbp
   iso img vhd vhdx
   msc sh bash zsh ksh csh fish jnlp udl iqy oqy rqy dqy slk
+  ${process.platform === 'darwin' ? `app command tool workflow wflow action scpt scptd applescript terminal pkg mpkg dmg xip prefpane saver
+    fileloc inetloc webloc osax kext mobileconfig shortcut` : ''}
+  ${process.platform === 'linux' ? 'desktop run appimage deb rpm flatpak flatpakref snap service' : ''}
 `.trim().split(/\s+/).map((e) => `.${e}`));
 
 // Office documents that can carry macros: they open in Office, which may run them.
@@ -380,15 +395,18 @@ function safeRealpath(p) {
 
 async function openPath(win, input) {
   const { shell } = require('electron');
-  const p = normalizeWinPath(input); // null for relative paths
+  const p = normalizePath(input); // null for relative paths
   if (!p) return { ok: false, error: t('Chemin non valide (un chemin absolu est requis)') };
   const st = await safeStat(p);
   if (!st) return { ok: false, error: t('Fichier introuvable') };
-  if (!st.isDirectory()) {
+  // macOS: an application (« X.app ») is a folder.
+  if (!st.isDirectory() || (!WIN && RISKY_EXT.has(winExt(p)))) {
     const real = await safeRealpath(p);
-    const { type, remote, safeRemote } = classifyOpenTarget(p, real);
+    const { type: byName, remote, safeRemote } = classifyOpenTarget(p, real);
+    // Elsewhere than on Windows, a program is a file marked as executable, whatever its name.
+    const type = !WIN && byName === 'other' && !st.isDirectory() && (st.mode & 0o111) && !safeRemote ? 'exec' : byName;
     const shown = real && real.toLowerCase() !== p.toLowerCase() ? `${p}\n→ ${real}` : p;
-    const name = path.win32.basename(real || p);
+    const name = P.basename(real || p);
     if (type === 'exec' && remote) {
       return {
         ok: false,
@@ -428,7 +446,7 @@ async function openPath(win, input) {
 
 async function showInFolder(input) {
   const { shell } = require('electron');
-  const p = normalizeWinPath(input);
+  const p = normalizePath(input);
   if (!p) return { ok: false, error: t('Chemin non valide') };
   try {
     if (await safeStat(p)) {
@@ -436,14 +454,14 @@ async function showInFolder(input) {
       return { ok: true };
     }
     // The file is gone: open the closest existing parent folder instead.
-    let dir = path.win32.dirname(p);
+    let dir = P.dirname(p);
     for (let i = 0; i < 32 && dir; i++) {
       const st = await safeStat(dir);
       if (st && st.isDirectory()) {
         const err = await shell.openPath(dir);
         return err ? { ok: false, error: t('Impossible d\'ouvrir le dossier : {error}', { error: err }) } : { ok: true, fallback: dir };
       }
-      const parent = path.win32.dirname(dir);
+      const parent = P.dirname(dir);
       if (parent === dir) break;
       dir = parent;
     }
@@ -484,7 +502,7 @@ function registerPathIpc(ipcMain) {
 
 module.exports = {
   expandEnv,
-  normalizeWinPath,
+  normalizePath,
   pathInfo,
   resolveCandidate,
   getFileIcon,

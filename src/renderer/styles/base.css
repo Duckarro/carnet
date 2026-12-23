@@ -2,8 +2,8 @@
 :root {
   --font-ui: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   --font-ui-display: 'Segoe UI Variable Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
-  --editor-font: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', 'Courier New', monospace;
+  --editor-font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --editor-size: 15px;
   --zoom: 1;
   --radius-sm: 4px;

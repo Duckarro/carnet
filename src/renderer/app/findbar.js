@@ -10,7 +10,8 @@ import { TextSelection } from '@tiptap/pm/state';
 import { icon } from '../ui/icons.js';
 import { showMenuAt, closeContextMenu } from '../ui/contextMenu.js';
 import { promptDialog, toast } from '../ui/dialogs.js';
-import { searchPluginKey, expandGroupsAround, textblockText, scrollRangeIntoView } from '../editor/ext/search.js';
+import { searchPluginKey, onlyFoldedResults, expandGroupsAround, textblockText, scrollRangeIntoView } from '../editor/ext/search.js';
+import { onSettingsChange } from './settings.js';
 import { t, tp, getLocale, onLanguageChange } from '../i18n.js';
 
 // Options and last terms live for the whole session (all tabs share them, like Notepad).
@@ -18,6 +19,7 @@ const searchOptions = { caseSensitive: false, wholeWord: false, regex: false };
 let lastTerm = '';
 let lastReplacement = '';
 
+const ONLY_FOLDED = 'Tous les résultats sont dans des éléments repliés.';
 const LARGE_DOC = 150000; // doc.content.size above which typing in the box is debounced
 
 function ic(name, size = 16) {
@@ -265,7 +267,10 @@ export function createFindBar(container, { getEditor } = {}) {
     else if (pending) countEl.textContent = countEl.textContent || '…';
     else if (st.error) { countEl.textContent = t('Expression non valide'); countEl.title = t(st.error); }
     else if (!n) countEl.textContent = t('Aucun résultat');
-    else {
+    else if (onlyFoldedResults(ed.state)) {
+      countEl.textContent = tp(n, '{n} résultat replié', '{n} résultats repliés', { n: `${fmt(n)}${st.capped ? '+' : ''}` });
+      countEl.title = t(ONLY_FOLDED);
+    } else {
       const total = `${fmt(n)}${st.capped ? '+' : ''}`;
       countEl.textContent = st.index >= 0
         ? t('{i} sur {n}', { i: fmt(st.index + 1), n: total })
@@ -332,7 +337,7 @@ export function createFindBar(container, { getEditor } = {}) {
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       e.stopPropagation();
-      if (e.ctrlKey && e.altKey) { replaceAll(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.altKey) { replaceAll(); return; }
       step(e.shiftKey ? -1 : 1);
     }
   });
@@ -341,7 +346,7 @@ export function createFindBar(container, { getEditor } = {}) {
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       e.stopPropagation();
-      if (e.ctrlKey && e.altKey) replaceAll();
+      if ((e.ctrlKey || e.metaKey) && e.altKey) replaceAll();
       else if (e.shiftKey) step(-1);
       else replaceOne();
     }
@@ -434,8 +439,10 @@ export function createFindBar(container, { getEditor } = {}) {
     ed.commands.setSearch({ term: lastTerm, ...searchOptions, scroll: false });
     const ok = dir > 0 ? ed.commands.findNext() : ed.commands.findPrevious();
     const error = ed.storage.search.error;
+    const folded = !ok && onlyFoldedResults(ed.state);
     ed.commands.clearSearch();
     if (error) toast(t(error), { kind: 'error' });
+    else if (folded) toast(t(ONLY_FOLDED), { kind: 'info' });
     else if (!ok) toast(t('Impossible de trouver « {term} ».', { term: lastTerm }), { kind: 'info' });
     return ok;
   }
@@ -445,6 +452,11 @@ export function createFindBar(container, { getEditor } = {}) {
     applyTexts();
     setReplaceVisible(replaceVisible);
     updateUI();
+  });
+
+  // « Déplier automatiquement pendant la recherche » switched while the bar is open: the counter depends on it.
+  onSettingsChange((_s, changed) => {
+    if (opened && 'searchUnfold' in changed) runSearch({ select: false, scroll: false });
   });
 
   container.hidden = true;

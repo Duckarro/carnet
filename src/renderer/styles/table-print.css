@@ -2,6 +2,7 @@
 @media print {
   /* A table wider than the page would be cut: its columns shrink instead, keeping their proportions as far as the text allows. */
   .carnet-doc .table-wrap { margin: 0.45em 0; }
+  #editors.nowrap .carnet-doc .table-wrap { contain: none; max-width: none; }
   .carnet-doc .carnet-table { min-width: 0 !important; max-width: 100% !important; }
   .carnet-doc .carnet-table[data-full-width='false'] { table-layout: auto !important; }
   .carnet-doc .carnet-table :is(td, th) {

@@ -91,10 +91,14 @@ export function createStatusBar(container) {
     eol.textContent = eolLabel(tab.eol);
     enc.textContent = encodingLabel(tab.encoding, tab.bom);
     const rich = tab.mode === 'rich';
-    mode.textContent = tab.large ? t('Fichier volumineux') : rich ? 'Carnet' : t('Texte brut');
+    const md = tab.kind === 'markdown';
+    mode.textContent = tab.large ? t('Fichier volumineux') : md ? (rich ? 'Markdown' : t('Source Markdown')) : rich ? 'Carnet' : t('Texte brut');
     mode.classList.toggle('rich', rich && !tab.large);
     mode.title = tab.large
       ? t('Fichier volumineux : édité en texte brut, sans mise en forme.')
+      : md ? (rich
+        ? t('Fichier Markdown affiché avec sa mise en forme. Il reste enregistré au format .md.')
+        : t('Texte source du fichier Markdown, enregistré tel quel.'))
       : rich
         ? t('Document Carnet : la mise en forme est activée. Il est enregistré au format .carnet.')
         : t('Texte brut : aucune mise en forme, enregistré tel quel. Utiliser la mise en forme activera le format Carnet.');
@@ -156,6 +160,14 @@ export function createStatusBar(container) {
   mode.addEventListener('click', () => {
     const tab = activeTab();
     if (!tab || tab.large) return;
+    if (tab.kind === 'markdown') {
+      const rich = tab.mode === 'rich';
+      showMenuAt(mode, [
+        { label: t('Affichage mis en forme'), checked: rich, action: () => { if (!rich) runCommand('markdownSource'); } },
+        { label: t('Source Markdown'), checked: !rich, action: () => { if (rich) runCommand('markdownSource'); } },
+      ]);
+      return;
+    }
     showMenuAt(mode, tab.mode === 'rich'
       ? [
         { label: t('Carnet (mise en forme activée)'), checked: true, action: () => {} },

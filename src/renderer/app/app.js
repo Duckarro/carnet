@@ -17,12 +17,16 @@ import { installShortcuts } from './shortcuts.js';
 import { installAccentKeys } from './accents.js';
 import { runCommand } from './commands.js';
 import { createUpdateButton } from './updates.js';
+import { showChangelog } from './changelog.js';
+import { setupLargePrint } from './largeFile.js';
 import { setSpellOptions } from '../editor/ext/spellcheck.js';
+import { setDocumentOpener } from '../editor/ext/smartlink.js';
 import {
   watchSession, restoreSession, requestWindowClose, closeWindowWhenEmpty, saveSessionNow,
 } from './session.js';
 import { ic, rafThrottle, debounce, basename } from './util.js';
 import { t, setLanguage, getLanguage, onLanguageChange } from '../i18n.js';
+import { IS_MAC } from '../platform.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -44,6 +48,7 @@ function applyLanguage(lang) {
 export async function startApp() {
   const root = document.documentElement;
   if (bridge.isElectron) root.classList.add('electron');
+  root.classList.toggle('mac', IS_MAC);
   // First keydown listener of the window: the accent dead keys (Ctrl+' then e → é…) win over every shortcut.
   installAccentKeys();
 
@@ -51,6 +56,7 @@ export async function startApp() {
   // Before any UI is built: every module reads its texts through t() from here on.
   applyLanguage(getSettings().language);
   await initTheme();
+  setupLargePrint();
 
   const appEl = $('app');
   const editorsEl = $('editors');
@@ -87,7 +93,7 @@ export async function startApp() {
     btn.setAttribute('aria-label', t('Paramètres'));
   };
   labelSettingsButton();
-  createUpdateButton(end, end.querySelector('.settings-btn'));
+  createUpdateButton(end, end.querySelector('.settings-btn'), { showChangelog });
   end.querySelector('.settings-btn').addEventListener('click', () => {
     if (state.settingsOpen) runCommand('closeSettings'); else runCommand('openSettings');
   });
@@ -206,6 +212,7 @@ export async function startApp() {
 
   let initial = [];
   try { initial = (await bridge.getInitialFiles()) || []; } catch (err) { console.warn(err); }
+  setDocumentOpener(docs.openLinkedDocument);
   if (initial.length) docs.openFiles(initial);
   if (!state.tabs.length) docs.newTab();
   if (!state.activeId && state.tabs.length) docs.activateTab(state.tabs[0].id);

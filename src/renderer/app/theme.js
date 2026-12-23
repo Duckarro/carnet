@@ -354,7 +354,7 @@ function cssFamily(name) {
 export function applyEditorVars() {
   const s = getSettings();
   const fam = cssFamily(s.fontFamily);
-  root.style.setProperty('--editor-font', `${fam ? `${fam}, ` : ''}'Segoe UI Variable Text', 'Segoe UI', sans-serif`);
+  root.style.setProperty('--editor-font', `${fam ? `${fam}, ` : ''}'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif`);
   const pt = Math.max(4, Math.min(96, Number(s.fontSize) || 11));
   root.style.setProperty('--editor-size', `${(pt * 4) / 3}px`);
   const z = Math.max(10, Math.min(500, Number(s.zoom) || 100));

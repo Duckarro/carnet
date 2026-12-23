@@ -16,6 +16,7 @@ import { showContextMenu } from '../../ui/contextMenu.js';
 import { confirmDialog, promptDialog, toast } from '../../ui/dialogs.js';
 import { icon } from '../../ui/icons.js';
 import { t, onLanguageChange } from '../../i18n.js';
+import { IS_POSIX } from '../../platform.js';
 
 /* ------------------------------------------------------------------------------------------ */
 /* Constants                                                                                   */
@@ -85,9 +86,14 @@ const KNOWN_SITES = [
 
 const URL_STOP = /[\s<>"`|«»“”‹›\u0000-\u001f\u007f\ufffc]/;
 const PATH_STOP = /[\n\r\t"<>|*?«»“”‹›\u0000-\u001f\ufffc]/;
+// macOS and Linux: "~/…" and "/…" under a usual root folder ("/" alone is too common in ordinary text).
+export const POSIX_ROOT = /^(?:~|\/(?:Users|home|Volumes|Applications|Library|System|private|opt|tmp|etc|usr|var|mnt|media|run|srv|root))\/(?=[^\s/])/;
 const NEXT_ROOT = /^(?:[A-Za-z]:[\\/]|\\\\[^\\\s]|https?:\/\/|www\.|file:\/\/)/i;
+const isNextRoot = (text, i) => NEXT_ROOT.test(text.slice(i, i + 9)) || (IS_POSIX && POSIX_ROOT.test(text.slice(i, i + 16)));
 const TRAIL_PUNCT = '.,;:!?\'"*~’…»”›';
-const START_RE = /(https?:\/\/|www\.)|(file:\/\/)|([A-Za-z]:[\\/])|(\\\\)|(["'“«‹][ \u00a0\u202f]*)(?=[A-Za-z]:[\\/]|\\\\[^\\\s]|file:\/\/)/gi;
+const START_RE = IS_POSIX
+  ? /(https?:\/\/|www\.)|(file:\/\/)|([A-Za-z]:[\\/])|(\\\\)|(["'“«‹][ \u00a0\u202f]*)(?=[A-Za-z]:[\\/]|\\\\[^\\\s]|file:\/\/|~\/|\/[a-z])|(~\/|\/(?=[a-z]))/gi
+  : /(https?:\/\/|www\.)|(file:\/\/)|([A-Za-z]:[\\/])|(\\\\)|(["'“«‹][ \u00a0\u202f]*)(?=[A-Za-z]:[\\/]|\\\\[^\\\s]|file:\/\/)/gi;
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 
 const isSpace = (c) => /\s/.test(c);
@@ -145,6 +151,7 @@ export function toFsPath(href) {
   if (/^file:/i.test(s)) {
     s = s.replace(/^file:/i, '');
     try { s = decodeURIComponent(s); } catch { /* keep raw */ }
+    if (IS_POSIX && /^(?:\/\/)?\/(?!\/|[A-Za-z]:)/.test(s)) return s.replace(/^\/\/\//, '/');
     if (/^\/{2,3}[A-Za-z]:/.test(s)) s = s.replace(/^\/+/, '');
     else if (/^\/[A-Za-z]:/.test(s)) s = s.slice(1);
     else if (/^\/\/[^/]/.test(s)) s = `\\\\${s.slice(2)}`;
@@ -176,13 +183,14 @@ export function toFileUri(href) {
   if (/^file:/i.test(href)) return href;
   const p = toFsPath(href).replace(/\\/g, '/');
   const encoded = encodeURI(p).replace(/#/g, '%23').replace(/\?/g, '%3F');
-  return p.startsWith('//') ? `file:${encoded}` : `file:///${encoded}`;
+  return p.startsWith('//') ? `file:${encoded}` : `file:///${encoded.replace(/^\//, '')}`;
 }
 
-/** True when the (trimmed) string starts like a Windows path. */
+/** True when the (trimmed) string starts like a path of this system (or a Windows one). */
 export function looksLikePath(text) {
   const s = String(text ?? '').trim();
   if (!s || /[\r\n]/.test(s)) return false;
+  if (IS_POSIX && /^~?\/[^\s/]/.test(s)) return true;
   return /^(?:[A-Za-z]:[\\/]|\\\\[^\\\s]+\\[^\\\s]|file:\/\/)/i.test(s);
 }
 
@@ -220,7 +228,7 @@ function parseFileUriAt(text, i) {
   const j = urlRegionEnd(text, i);
   if (j < 0) return null;
   const raw = trimTail(text.slice(i, j));
-  if (!/^file:\/\/(?:\/?[A-Za-z]:[\\/]|[^/\s]+\/.)/i.test(raw)) return null;
+  if (!/^file:\/\/(?:\/?[A-Za-z]:[\\/]|[^/\s]+\/.)/i.test(raw) && !(IS_POSIX && /^file:\/\/\/[^/\s]/i.test(raw))) return null;
   return { start: i, end: i + raw.length, kind: 'file', href: raw };
 }
 
@@ -232,7 +240,7 @@ function pathRegionEnd(text, from) {
   for (let j = from; j < limit; j++) {
     const c = text[j];
     if (PATH_STOP.test(c) || c === ':') return j;
-    if (isSpace(c) && NEXT_ROOT.test(text.slice(j + 1, j + 10))) return j;
+    if (isSpace(c) && isNextRoot(text, j + 1)) return j;
   }
   return limit;
 }
@@ -321,6 +329,15 @@ function parseDrivePathAt(text, i) {
   return { start: i, end, kind: 'file', href: text.slice(i, end) };
 }
 
+function parsePosixPathAt(text, i) {
+  const prev = text[i - 1];
+  if (prev && (LETTER_OR_DIGIT.test(prev) || '_\\/.-~:'.includes(prev))) return null;
+  if (!POSIX_ROOT.test(text.slice(i, i + 16))) return null;
+  const rootEnd = i + (text[i] === '~' ? 2 : 1);
+  const end = scanPathEnd(text, rootEnd, pathRegionEnd(text, rootEnd), (c) => c === '/');
+  return { start: i, end, kind: 'file', href: text.slice(i, end) };
+}
+
 function parseUncAt(text, i) {
   const prev = text[i - 1];
   if (prev && (prev === '\\' || LETTER_OR_DIGIT.test(prev))) return null;
@@ -337,7 +354,7 @@ const CLOSERS = { '"': '"', "'": "'", '“': '”"', '«': '»', '‹': '›' };
 
 function isWholePath(s) {
   if (/^file:\/\//i.test(s)) return !/[\r\n\t<>|]/.test(s);
-  const root = /^(?:[A-Za-z]:[\\/]|\\\\[^\\\s]+\\)/.exec(s);
+  const root = /^(?:[A-Za-z]:[\\/]|\\\\[^\\\s]+\\)/.exec(s) ?? (IS_POSIX ? POSIX_ROOT.exec(s) : null);
   if (!root) return false;
   return !/[\r\n\t"<>|*?:]/.test(s.slice(root[0].length));
 }
@@ -363,7 +380,7 @@ function parseQuotedPathAt(text, q, openerRun) {
 }
 
 /**
- * Finds URLs and Windows paths in `text`.
+ * Finds URLs and paths in `text`.
  * @returns {{ start: number, end: number, kind: 'url'|'file', href: string }[]} (href === text.slice(start, end))
  */
 export function findLinks(text) {
@@ -379,6 +396,7 @@ export function findLinks(text) {
     else if (m[3]) link = parseDrivePathAt(text, i);
     else if (m[4]) link = parseUncAt(text, i);
     else if (m[5]) link = parseQuotedPathAt(text, i, m[5]);
+    else if (m[6]) link = parsePosixPathAt(text, i);
     if (link && link.end > link.start) {
       out.push(link);
       re.lastIndex = link.end;
@@ -463,7 +481,7 @@ export function fileLabel(href, isDir = null) {
   if (/^[A-Za-z]:[\\/]*$/.test(p)) return `${p[0].toUpperCase()}:`;
   const endsWithSep = /[\\/]$/.test(p);
   const trimmed = p.replace(/[\\/]+$/, '');
-  const name = trimmed.split(/[\\/]/).pop() || trimmed;
+  const name = trimmed.split(/[\\/]/).pop() || trimmed || p;
   const folder = isDir ?? endsWithSep;
   if (folder) return name;
   const m = /^(.+?)\.([^.\s\\/]{1,10})$/.exec(name);
@@ -577,9 +595,63 @@ async function confirmNetworkAccess(path, extra = '') {
   return choice === 'confirm';
 }
 
-/** Opens a smart link (URL in the browser, path with its default app). Never throws. */
-export async function openSmartLink(attrs) {
+/** Text of a line as displayed, links included. */
+export function shownText(node) {
+  let text = '';
+  node.forEach((n) => { text += n.type.name === 'smartLink' ? smartLinkLabel(n.attrs) : n.isText ? n.text : ' '; });
+  return text;
+}
+
+/** GitHub's name for a heading, used by the "#…" links of `.md` files: "My title!" → "my-title". */
+const headingSlug = (text) => text.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, '').replace(/ /g, '-');
+
+/** "#title" link: goes to that heading of the document. */
+export function goToHeading(view, href) {
+  let slug = href.slice(1);
+  try { slug = decodeURIComponent(slug); } catch { /* kept */ }
+  const anchor = new RegExp(`<[a-z][^>]*\\s(?:name|id)\\s*=\\s*["']?${slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["'\\s>]`, 'i');
+  slug = slug.toLowerCase();
+  const seen = new Map();
+  let target = null;
+  view.state.doc.descendants((node, pos) => {
+    if (target !== null) return false;
+    if (node.type.name !== 'heading') return !node.isTextblock;
+    const base = headingSlug(shownText(node));
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    if ((n ? `${base}-${n}` : base) === slug) target = pos;
+    return false;
+  });
+  if (target === null) { // HTML of a `.md` file: <a name="title">, <h2>Title</h2>
+    view.state.doc.descendants((node, pos) => {
+      if (target !== null || !node.isTextblock) return target === null;
+      const text = node.textContent;
+      if (!text.includes('<')) return false;
+      const title = node.attrs.verbatim ? [...text.matchAll(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/gi)] : [];
+      if (anchor.test(text) || title.some((m) => headingSlug(m[2].replace(/<[^>]*>/g, '')) === slug)) target = pos;
+      return false;
+    });
+  }
+  if (target === null) {
+    notify(t('Titre introuvable dans ce document : {href}', { href }), 'error');
+    return false;
+  }
+  view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(target + 1))));
+  view.focus();
+  const dom = view.nodeDOM(target);
+  const host = view.dom.closest('.editor-host');
+  if (dom?.getBoundingClientRect && host) host.scrollTop += dom.getBoundingClientRect().top - host.getBoundingClientRect().top - 12;
+  return true;
+}
+
+/** (attrs, path) => true (opened in Carnet) | false (failed) | null (not for Carnet): set by the application. */
+let openInCarnet = null;
+export const setDocumentOpener = (fn) => { openInCarnet = fn; };
+
+/** Opens a smart link (URL in the browser, path with its default app, "#title" in the document). Never throws. */
+export async function openSmartLink(attrs, view = null) {
   if (!attrs?.href) return false;
+  if (view && attrs.kind === 'url' && attrs.href.startsWith('#')) return goToHeading(view, attrs.href);
   const key = `${attrs.kind}|${attrs.href}`;
   const now = Date.now();
   if (lastOpen.key === key && now - lastOpen.t < 700) return false; // double activation guard
@@ -600,6 +672,8 @@ export async function openSmartLink(attrs) {
         notify(t('Fichier introuvable : {path}', { path }), 'error');
         return false;
       }
+      const here = network ? null : await openInCarnet?.(attrs, path);
+      if (typeof here === 'boolean') return here;
       // Programs, scripts, macro documents…: main asks itself (it is the authority), so no prompt here.
       const res = await bridge.openPath(path);
       if (res?.cancelled) return false; // the user said no in main's dialog
@@ -820,6 +894,10 @@ function applyRefinement(view, getPos, oldHref, newHref) {
 
 const refineTried = new Set();
 
+const nearScreen = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
+  for (const e of entries) if (e.isIntersecting) VIEW_BY_DOM.get(e.target)?.wake();
+}, { rootMargin: '600px 0px' }) : null;
+
 /* ------------------------------------------------------------------------------------------ */
 /* Node view                                                                                   */
 /* ------------------------------------------------------------------------------------------ */
@@ -897,7 +975,7 @@ class SmartLinkView {
       if (e.button !== 0 || e.shiftKey || e.altKey) return;
       e.preventDefault();
       if (e.detail > 1) return; // double-click: already opened by the first click
-      openSmartLink(this.node.attrs);
+      openSmartLink(this.node.attrs, this.view);
     });
     dom.addEventListener('mousedown', (e) => {
       if (e.button === 1) e.preventDefault(); // no autoscroll / selection paste
@@ -906,7 +984,7 @@ class SmartLinkView {
       if (e.button !== 1) return;
       e.preventDefault();
       e.stopPropagation();
-      openSmartLink(this.node.attrs);
+      openSmartLink(this.node.attrs, this.view);
     });
     dom.addEventListener('contextmenu', (e) => {
       e.preventDefault();
@@ -918,7 +996,11 @@ class SmartLinkView {
     installGlobalHooks();
     LIVE_VIEWS.add(this);
     this.render();
+    // A link with its own text only needs an icon: asked for once it comes near the screen (a long `.md` file can
+    // hold thousands of them).
+    this.waiting = !!node.attrs.customLabel && !!nearScreen;
     this.load();
+    if (this.waiting) nearScreen.observe(dom);
   }
 
   selectSelf() {
@@ -931,7 +1013,16 @@ class SmartLinkView {
     } catch { /* position changed meanwhile */ }
   }
 
+  /** Now near the screen: see the constructor. */
+  wake() {
+    if (!this.waiting) return;
+    this.waiting = false;
+    nearScreen.unobserve(this.dom);
+    if (!this.destroyed) this.load();
+  }
+
   load() {
+    if (this.waiting) { this.render(); return; }
     const token = ++this.loadToken;
     const stale = () => this.destroyed || token !== this.loadToken;
     const { kind, href, label, customLabel } = this.node.attrs;
@@ -994,8 +1085,9 @@ class SmartLinkView {
 
   /** Missing file: ask main for the longest existing path in "href + following text". */
   refine() {
-    const { href } = this.node.attrs;
-    if (/^file:/i.test(href) || !this.editor.isEditable || isNetworkPath(toFsPath(href))) return;
+    if (this.editor.storage.smartLink?.isExact?.(this.node.attrs)) return; // its target has explicit limits in the `.md` file
+    const { href, customLabel } = this.node.attrs;
+    if (customLabel || /^file:/i.test(href) || !this.editor.isEditable || isNetworkPath(toFsPath(href))) return;
     const pos = this.getPos();
     if (typeof pos !== 'number') return;
     const candidate = href + followingText(this.view.state.doc, pos);
@@ -1126,6 +1218,7 @@ class SmartLinkView {
 
   destroy() {
     this.destroyed = true;
+    if (this.waiting) nearScreen.unobserve(this.dom);
     LIVE_VIEWS.delete(this);
   }
 }
@@ -1207,7 +1300,7 @@ async function editHref(nv) {
     title: t('Modifier le chemin'),
     message: t('Chemin complet du fichier ou du dossier.'),
     value: current,
-    placeholder: 'C:\\Users\\…\\document.txt',
+    placeholder: IS_POSIX ? '~/Documents/document.txt' : 'C:\\Users\\…\\document.txt',
     confirmText: t('Enregistrer'),
     validate: pathError,
   } : {
@@ -1284,7 +1377,7 @@ function showSmartLinkMenu(nv, x, y) {
   if (attrs.kind === 'file') {
     const path = toFsPath(attrs.href);
     items = [
-      { label: t('Ouvrir'), icon: svgIcon('open'), shortcut: t('Ctrl+Entrée'), action: () => openSmartLink(nv.node.attrs) },
+      { label: t('Ouvrir'), icon: svgIcon('open'), shortcut: t('Ctrl+Entrée'), action: () => openSmartLink(nv.node.attrs, nv.view) },
       {
         label: t("Ouvrir dans l'Explorateur"),
         icon: svgIcon('folder'),
@@ -1312,7 +1405,7 @@ function showSmartLinkMenu(nv, x, y) {
   } else {
     const url = toOpenableUrl(attrs.href) || attrs.href;
     items = [
-      { label: t('Ouvrir le lien'), icon: svgIcon('openExternal'), shortcut: t('Ctrl+Entrée'), action: () => openSmartLink(nv.node.attrs) },
+      { label: t('Ouvrir le lien'), icon: svgIcon('openExternal'), shortcut: t('Ctrl+Entrée'), action: () => openSmartLink(nv.node.attrs, nv.view) },
       {
         label: t('Copier le lien'),
         icon: svgIcon('copy'),
@@ -1360,6 +1453,9 @@ export const SmartLink = Node.create({
       autoLink: true,
     };
   },
+
+  /** isExact(attrs): links never corrected when their file is missing. */
+  addStorage() { return { isExact: null }; },
 
   addAttributes() {
     return {
@@ -1525,12 +1621,12 @@ export const SmartLink = Node.create({
       },
 
       /** Opens the selected smart link (or the one at `pos`). */
-      openSmartLink: (pos) => ({ state }) => {
+      openSmartLink: (pos) => ({ state, view }) => {
         let node = null;
         if (typeof pos === 'number') node = state.doc.nodeAt(pos);
         else if (state.selection instanceof NodeSelection) node = state.selection.node;
         if (!node || node.type.name !== 'smartLink') return false;
-        openSmartLink(node.attrs);
+        openSmartLink(node.attrs, view);
         return true;
       },
     };
@@ -1566,7 +1662,7 @@ export const SmartLink = Node.create({
                 const target = selectedLink(view.state);
                 if (!target) return false;
                 event.preventDefault();
-                openSmartLink(target.node.attrs);
+                openSmartLink(target.node.attrs, view);
                 return true;
               }
               if ((event.key === 'F10' && event.shiftKey && !mod && !event.altKey) || event.key === 'ContextMenu') {

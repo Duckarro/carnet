@@ -21,9 +21,10 @@ import { TextSelection } from '@tiptap/pm/state';
 import { canJoin, findWrapping } from '@tiptap/pm/transform';
 import { icon } from '../../ui/icons.js';
 import { t, onLanguageChange } from '../../i18n.js';
+import { IS_MAC } from '../../platform.js';
 
 /** Keyboard shortcut of the check list (TipTap notation; label « Ctrl+Maj+4 »). */
-export const CHECK_LIST_SHORTCUT = 'Mod-Shift-4';
+export const CHECK_LIST_SHORTCUT = IS_MAC ? 'Mod-Alt-4' : 'Mod-Shift-4'; // ⇧⌘4 takes a screenshot on macOS
 /** Toggles the check item(s) at the selection. */
 export const TOGGLE_CHECK_SHORTCUT = 'Mod-Enter';
 

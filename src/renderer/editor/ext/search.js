@@ -19,6 +19,8 @@ import { Plugin, PluginKey, TextSelection, Selection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { Fragment } from '@tiptap/pm/model';
 import { expandDividersAround } from './divider.js';
+import { smartLinkLabel } from './smartlink.js';
+import { getSetting } from '../../app/settings.js';
 
 export const SEARCH_LIMIT = 5000;
 export const searchPluginKey = new PluginKey('carnetSearch');
@@ -109,10 +111,31 @@ export function forEachMatch(text, matcher, startAt, cb) {
 }
 
 /**
+ * Same as forEachMatch for a textblock, in document order, plus the smart links whose displayed text matches: the
+ * whole link is then the match (s, e: around the node, m: null).
+ */
+function forEachBlockMatch(node, matcher, startAt, cb) {
+  const links = [];
+  if (node.childCount > 1 || !node.firstChild?.isText) {
+    node.forEach((child, offset) => { if (offset >= startAt && linkMatches(child, matcher)) links.push([offset, offset + child.nodeSize]); });
+  }
+  let i = 0;
+  const flush = (before) => {
+    while (i < links.length && links[i][0] < before) { const [s, e] = links[i++]; if (cb(null, s, e) === false) return false; }
+    return true;
+  };
+  if (!forEachMatch(textblockText(node), matcher, startAt, (m, s, e) => flush(s) && cb(m, s, e))) return false;
+  return flush(Infinity);
+}
+
+const linkMatches = (node, matcher) => node?.type.name === 'smartLink' && !forEachMatch(smartLinkLabel(node.attrs), matcher, 0, () => false);
+
+/**
  * Finds the matches in [from, to] of `doc`. → { results: [{from, to}], capped }
  * `capped` = more than `limit` matches exist (only the first `limit` are returned).
+ * skip(pos): true for the blocks to leave out (see foldedTest).
  */
-export function findMatches(doc, matcher, { limit = SEARCH_LIMIT, from = 0, to = doc.content.size } = {}) {
+export function findMatches(doc, matcher, { limit = SEARCH_LIMIT, from = 0, to = doc.content.size, skip = null } = {}) {
   const results = [];
   let capped = false;
   if (!matcher) return { results, capped };
@@ -120,12 +143,11 @@ export function findMatches(doc, matcher, { limit = SEARCH_LIMIT, from = 0, to =
   to = Math.min(doc.content.size, to);
   if (to <= from && doc.content.size > 0) return { results, capped };
   doc.nodesBetween(from, to, (node, pos) => {
-    if (capped) return false;
+    if (capped || skip?.(pos)) return false;
     if (!node.isTextblock) return true;
     if (!node.content.size) return false;
     const base = pos + 1;
-    const text = textblockText(node);
-    forEachMatch(text, matcher, from - base, (m, s, e) => {
+    forEachBlockMatch(node, matcher, from - base, (m, s, e) => {
       if (base + e > to) return false;
       if (results.length >= limit) { capped = true; return false; }
       results.push({ from: base + s, to: base + e });
@@ -199,7 +221,7 @@ export function expandReplacement(template, m, text = m.input ?? '') {
   return out;
 }
 
-/** Re-executes the matcher exactly at a recorded match. → RegExp exec array | null */
+/** Re-executes the matcher exactly at a recorded match. → { m, text } | { link: true } | null */
 function execAt(doc, matcher, range) {
   if (range.from < 0 || range.to > doc.content.size) return null;
   const $from = doc.resolve(range.from);
@@ -207,6 +229,7 @@ function execAt(doc, matcher, range) {
   if (!block.isTextblock) return null;
   const base = $from.start();
   if (range.to > base + block.content.size) return null;
+  if (range.to - range.from === 1 && linkMatches($from.nodeAfter, matcher)) return { link: true };
   const text = textblockText(block);
   const sticky = new RegExp(matcher.re.source, matcher.re.flags.replace('g', '') + 'y');
   sticky.lastIndex = range.from - base;
@@ -217,10 +240,10 @@ function execAt(doc, matcher, range) {
 }
 
 /** First match at/after pos, wrapping around to the start of the document. */
-function findFirstFrom(doc, matcher, pos) {
-  const after = findMatches(doc, matcher, { limit: 1, from: pos });
+function findFirstFrom(doc, matcher, pos, skip = null) {
+  const after = findMatches(doc, matcher, { limit: 1, from: pos, skip });
   if (after.results.length) return after.results[0];
-  const before = findMatches(doc, matcher, { limit: 1, from: 0 });
+  const before = findMatches(doc, matcher, { limit: 1, from: 0, skip });
   return before.results[0] ?? null;
 }
 
@@ -260,6 +283,61 @@ export function expandGroupsAround(tr, pos) {
   if (expandDividersAround(tr, pos)) changed = true;
   if (changed && pristine) tr.setMeta('carnetSilent', true);
   return changed;
+}
+
+const foldedCache = new WeakMap(); // doc → ranges
+
+/** Ranges hidden by collapsed groups, dividers and code blocks: [[from, to], …] in document order (may be nested). */
+function foldedRanges(doc) {
+  let ranges = foldedCache.get(doc);
+  if (ranges) return ranges;
+  ranges = [];
+  const walk = (parent, start) => {
+    let section = -1; // start of the section hidden by a collapsed divider
+    const close = (end) => { if (section >= 0 && end > section) ranges.push([section, end]); section = -1; };
+    parent.forEach((child, offset) => {
+      const pos = start + offset;
+      const end = pos + child.nodeSize;
+      const { name } = child.type;
+      if (name === 'divider') {
+        close(pos);
+        if (child.attrs.collapsed) section = end;
+      } else if (name === 'codeBlock') {
+        if (child.attrs.collapsed) ranges.push([pos, end]);
+      } else if (name === 'group' && child.attrs.collapsed && child.childCount) {
+        ranges.push([pos + 1 + child.firstChild.nodeSize, end]);
+      } else if (!child.isTextblock && !child.isLeaf) {
+        walk(child, pos + 1);
+      }
+    });
+    close(start + parent.content.size);
+  };
+  walk(doc, 0);
+  foldedCache.set(doc, ranges);
+  return ranges;
+}
+
+/**
+ * The results a search may stop on: all of them, or with « Déplier automatiquement pendant la recherche » off only
+ * those outside collapsed elements.
+ */
+function reachable(doc, results) {
+  const skip = foldedTest(doc);
+  return skip ? results.filter((r) => !skip(r.from)) : results;
+}
+
+/** pos → true inside a collapsed element the search must not open; null when it may stop anywhere. */
+function foldedTest(doc) {
+  if (getSetting('searchUnfold') !== false) return null;
+  const ranges = foldedRanges(doc);
+  return ranges.length ? (pos) => ranges.some(([f, t]) => pos >= f && pos < t) : null;
+}
+
+/** True when there are results, all of them out of reach in collapsed elements. */
+export function onlyFoldedResults(state) {
+  const { results, capped, matcher } = getSearchState(state);
+  if (!results.length || reachable(state.doc, results).length) return false;
+  return !capped || !findMatches(state.doc, matcher, { limit: 1, from: results[results.length - 1].to, skip: foldedTest(state.doc) }).results.length;
 }
 
 /** Ranges (in the final document) touched by a transaction. */
@@ -337,9 +415,8 @@ export function updateMatches(prevResults, prevCapped, tr, matcher, limit = SEAR
   for (const [pos, , node] of blocks) {
     if (!node.content.size) continue;
     const base = pos + 1;
-    const text = textblockText(node);
     let stop = false;
-    forEachMatch(text, matcher, 0, (m, s, e) => {
+    forEachBlockMatch(node, matcher, 0, (m, s, e) => {
       out.push({ from: base + s, to: base + e });
       if (out.length > limit * 2 + 1) { stop = true; return false; }
       return true;
@@ -692,15 +769,16 @@ function selectMatch(tr, r) {
 }
 
 /** Last match starting in [start, pos) — used past the result cap. */
-function lastMatchBefore(doc, matcher, start, pos) {
+function lastMatchBefore(doc, matcher, start, pos, skip = null) {
   let found = null;
   const end = Math.min(pos, doc.content.size);
   if (end <= start) return null;
   doc.nodesBetween(start, end, (node, p) => {
+    if (skip?.(p)) return false;
     if (!node.isTextblock) return true;
     if (!node.content.size) return false;
     const base = p + 1;
-    forEachMatch(textblockText(node), matcher, start - base, (m, s, e) => {
+    forEachBlockMatch(node, matcher, start - base, (m, s, e) => {
       if (base + s >= pos) return false;
       found = { from: base + s, to: base + e };
       return true;
@@ -719,30 +797,35 @@ function liveResults(editor, tr) {
 
 /** Match to move to from the selection of tr (dir 1 = next, -1 = previous), wrapping around. */
 function navigationTarget(editor, tr, dir) {
-  const { ps, results, capped } = liveResults(editor, tr);
-  if (!ps.matcher || !results.length) return null;
+  const live = liveResults(editor, tr);
+  const { ps } = live;
   const doc = tr.doc;
+  const results = ps.matcher ? reachable(doc, live.results) : [];
+  const { capped } = live;
+  if (!results.length && !capped) return null;
+  const skip = foldedTest(doc);
+  const capEnd = live.results[live.results.length - 1]; // past it, matches are searched on demand
   const { from, to } = tr.selection;
   const n = results.length;
   const last = results[n - 1];
   const exact = indexOfRange(results, from, to);
   if (dir > 0) {
     if (exact >= 0 && exact < n - 1) return results[exact + 1];
-    if (exact < 0 && from <= last.from) return results[lowerBound(results, from)];
+    if (exact < 0 && last && from <= last.from) return results[lowerBound(results, from)];
     if (capped) {
       const selIsMatch = exact >= 0 || (to > from && !!execAt(doc, ps.matcher, { from, to }));
-      const after = findMatches(doc, ps.matcher, { limit: 1, from: selIsMatch ? to : from }).results[0];
+      const after = findMatches(doc, ps.matcher, { limit: 1, from: selIsMatch ? to : from, skip }).results[0];
       if (after) return after;
     }
-    return results[0];
+    return results[0] ?? findFirstFrom(doc, ps.matcher, 0, skip);
   }
   const i = lowerBound(results, from) - 1;
-  if (capped && from > last.from) {
-    const before = lastMatchBefore(doc, ps.matcher, last.to, from);
+  if (capped && from > capEnd.from) {
+    const before = lastMatchBefore(doc, ps.matcher, capEnd.to, from, skip);
     if (before) return before;
   }
   if (i >= 0) return results[i];
-  if (capped) return lastMatchBefore(doc, ps.matcher, last.to, doc.content.size + 1) ?? last;
+  if (capped) return lastMatchBefore(doc, ps.matcher, capEnd.to, doc.content.size + 1, skip) ?? last ?? null;
   return last;
 }
 
@@ -799,7 +882,9 @@ export const Search = Extension.create({
         if (!dispatch) return true;
         const { results, capped } = matcher ? findMatches(tr.doc, matcher) : { results: [], capped: false };
         const anchor = Math.max(0, Math.min(Number.isFinite(opts.from) ? opts.from : tr.selection.from, tr.doc.content.size));
-        const index = indexAtOrAfter(results, anchor);
+        const stops = reachable(tr.doc, results);
+        const index = stops === results ? indexAtOrAfter(results, anchor)
+          : results.indexOf(stops[indexAtOrAfter(stops, anchor)]);
         if (opts.select && index >= 0) selectMatch(tr, results[index]);
         tr.setMeta(searchPluginKey, {
           type: 'set', query, matcher, error, results, capped, index, anchor, doc: tr.doc,
@@ -826,12 +911,16 @@ export const Search = Extension.create({
           r = tr.docChanged ? results[indexAtOrAfter(results, from)] : ps.current;
           hit = r ? execAt(tr.doc, ps.matcher, r) : null;
         }
-        if (!r || !hit) return false;
+        if (!r || !hit || !reachable(tr.doc, [r]).length) return false;
+        if (hit.link) { // the text of a link is not replaced: on to the next match
+          tr.setSelection(TextSelection.create(tr.doc, r.from, r.to));
+          return navigate(editor, tr, dispatch, 1);
+        }
         const replacement = ps.matcher.regex ? expandReplacement(String(text), hit.m, hit.text) : String(text);
         if (!dispatch) return true;
         replaceRange(tr, r.from, r.to, replacement);
         const end = r.from + replacement.length;
-        const next = findFirstFrom(tr.doc, ps.matcher, end);
+        const next = findFirstFrom(tr.doc, ps.matcher, end, foldedTest(tr.doc));
         if (next) selectMatch(tr, next);
         else tr.setSelection(TextSelection.create(tr.doc, end)).scrollIntoView();
         tr.setMeta(searchPluginKey, { type: 'sync', scroll: !!next });

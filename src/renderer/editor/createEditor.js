@@ -23,6 +23,7 @@ import { TableHandles } from './ext/tableHandles.js';
 import { EnterKeys } from './ext/enterKeys.js';
 import { clipboardTextParser, clipboardTextSerializer } from './ext/clipboard.js';
 import { t } from '../i18n.js';
+import { IS_MAC } from '../platform.js';
 
 /** Check list shortcut (Ctrl+Maj+4) — `toggleTaskList()`; TipTap's Mod-Shift-9 is our ordered list. */
 export { CHECK_LIST_SHORTCUT, TOGGLE_CHECK_SHORTCUT } from './ext/checklist.js';
@@ -38,14 +39,16 @@ export const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'pink', 'purple', 'o
  * (Notepad standard) and Mod-Shift-x is the spoiler. Ctrl+Maj+5 is free and layout independent
  * (prosemirror-keymap falls back to the key code when Shift changes the character).
  */
-export const STRIKE_SHORTCUT = 'Mod-Shift-5';
+export const STRIKE_SHORTCUT = IS_MAC ? 'Mod-Alt-5' : 'Mod-Shift-5'; // ⇧⌘3 to ⇧⌘5 are taken by macOS
 
 /**
  * Block style shortcuts matched on the physical key (event.code): TipTap's Ctrl+Alt+<digit> cannot work on
  * layouts where Ctrl+Alt is AltGr (French AZERTY: ~ # { [ … on the digit row).
  */
 // Labels in French notation (« Maj »): shown through shortcutLabel() (ui/toolbar.js) in the UI language.
-export const STYLE_SHORTCUTS = Object.freeze({ h1: 'Ctrl+Maj+1', h2: 'Ctrl+Maj+2', h3: 'Ctrl+Maj+3', paragraph: 'Ctrl+Maj+0' });
+export const STYLE_SHORTCUTS = Object.freeze(IS_MAC
+  ? { h1: 'Ctrl+Alt+1', h2: 'Ctrl+Alt+2', h3: 'Ctrl+Alt+3', paragraph: 'Ctrl+Alt+0' }
+  : { h1: 'Ctrl+Maj+1', h2: 'Ctrl+Maj+2', h3: 'Ctrl+Maj+3', paragraph: 'Ctrl+Maj+0' });
 const STYLE_CODES = { Digit1: 1, Digit2: 2, Digit3: 3, Digit0: 0 };
 
 /**
@@ -134,7 +137,7 @@ const StyleKeys = Extension.create({
     return [new Plugin({
       props: {
         handleKeyDown(_view, e) {
-          if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.isComposing) return false;
+          if (e.isComposing || (IS_MAC ? !e.metaKey || !e.altKey || e.shiftKey : !(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey)) return false;
           const level = STYLE_CODES[e.code];
           if (level === undefined) return false;
           if (level === 0) editor.commands.setParagraph();
@@ -150,7 +153,7 @@ const StyleKeys = Extension.create({
 function buildExtensions({ mode = 'plain', onNeedsRich } = {}) {
   return [
     StarterKit.configure({
-      heading: { levels: [1, 2, 3] },
+      heading: { levels: [1, 2, 3, 4, 5, 6] }, // 4 to 6: only from `.md` files and "#### " typed
       codeBlock: false,
       horizontalRule: false,
       link: false,

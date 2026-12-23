@@ -1,5 +1,6 @@
 // Settings store. Persistence through bridge.saveSettings(patch) (shared by every window).
 import { bridge } from '../bridge.js';
+import { IS_POSIX } from '../platform.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   theme: 'system',            // 'system' | 'light' | 'dark'
@@ -7,18 +8,20 @@ export const DEFAULT_SETTINGS = Object.freeze({
   accentColor: null,          // '#rrggbb' used when accentMode is 'custom'
   // Detailed colors per theme: { light: { <token id>: '#rrggbb' }, dark: { … } } (ids: THEME_TOKENS in app/theme.js)
   themeOverrides: Object.freeze({ light: Object.freeze({}), dark: Object.freeze({}) }),
-  language: 'fr',             // UI language: 'fr' | 'en' (src/renderer/i18n.js)
-  fontFamily: 'Segoe UI Variable Text',
+  language: 'fr',             // UI language: 'fr' | 'en' (src/renderer/i18n.js). First launch: main.js saves Windows' one
+  fontFamily: IS_POSIX ? 'system-ui' : 'Segoe UI Variable Text',
   fontSize: 11,               // points (like Notepad); CSS px = pt * 4 / 3
   zoom: 100,                  // percent, 10..500
   wordWrap: true,
   statusBar: true,
   outline: false,             // "Plan" side panel visible
   markdownShortcuts: true,    // typing **x**, # … converts automatically (rich docs)
+  markdownFormatted: true,    // `.md` files open with their formatting (false: their source text)
   fetchLinkTitles: true,      // fetch page titles for URL buttons (network)
   restoreSession: true,       // keep tabs (including unsaved ones) between launches
   askBeforeRich: true,        // confirmation dialog before a plain document gets formatting
   spellcheck: true,
+  searchUnfold: true,         // searching unfolds the groups, dividers and code blocks holding the result
   autoUpdateCheck: true,      // ask GitHub for a newer version at startup (src/main/updater.js)
   showSpoilers: false,        // reveal all ||hidden|| text
   recentFiles: [],            // most recent first, max 15 absolute paths

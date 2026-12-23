@@ -283,6 +283,7 @@ const COMMANDS = {
   exportMarkdown: () => docs.exportTab(activeTab(), 'markdown'),
   convertToPlain: () => docs.convertToPlain(activeTab()),
   enableRich: () => docs.requestRich(activeTab()),
+  markdownSource: () => { const tab = activeTab(); if (tab?.mode === 'rich') docs.showMarkdownSource(tab); else docs.setMarkdownView(tab, true); },
   print: () => bridge.print(),
   closeTab: () => { const tab = activeTab(); if (tab) docs.closeTab(tab); },
   closeWindow: () => requestWindowClose(),

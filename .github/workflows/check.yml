@@ -1,0 +1,58 @@
+# Builds Carnet on Windows, macOS and Linux and drives the packaged application (scripts/check-app.cjs).
+# Publishes nothing: the packages and the screenshots are kept a few days as files of the run.
+name: Check
+on:
+  workflow_dispatch:
+  push:
+    branches: ['check/**']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, asar: release/win-unpacked/resources/app.asar }
+          - { os: macos-latest, asar: release/mac-arm64/Carnet.app/Contents/Resources/app.asar }
+          - { os: ubuntu-latest, asar: release/linux-unpacked/resources/app.asar }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm run dist
+      - name: Drive the application
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a npx --no-install electron --no-sandbox scripts/check-app.cjs check "${{ matrix.asar }}"
+          else
+            npx --no-install electron scripts/check-app.cjs check "${{ matrix.asar }}"
+          fi
+      - name: Start the packaged application itself
+        shell: bash
+        env:
+          CARNET_SMOKE_TEST: '1'
+        run: |
+          case "$RUNNER_OS" in
+            Windows) release/win-unpacked/Carnet.exe ;;
+            macOS) codesign --verify --deep release/mac-arm64/Carnet.app && release/mac-arm64/Carnet.app/Contents/MacOS/Carnet ;;
+            Linux) xvfb-run -a release/linux-unpacked/carnet --no-sandbox ;;
+          esac
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.os }}
+          retention-days: 5
+          path: |
+            check/
+            release/Carnet-*.*
+            release/*.yml

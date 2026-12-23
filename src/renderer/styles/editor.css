@@ -40,7 +40,10 @@
 
 .carnet-doc h1,
 .carnet-doc h2,
-.carnet-doc h3 {
+.carnet-doc h3,
+.carnet-doc h4,
+.carnet-doc h5,
+.carnet-doc h6 {
   color: var(--text);
   font-weight: 700;
   line-height: 1.375;
@@ -48,6 +51,11 @@
 .carnet-doc h1 { font-size: 1.5em; margin: 0.5em 0 0.15em; }
 .carnet-doc h2 { font-size: 1.25em; margin: 0.45em 0 0.12em; }
 .carnet-doc h3 { font-size: 1em; margin: 0.4em 0 0.1em; }
+.carnet-doc h4,
+.carnet-doc h5,
+.carnet-doc h6 { font-size: 0.93em; margin: 0.4em 0 0.1em; }
+.carnet-doc h5,
+.carnet-doc h6 { color: var(--text-secondary); }
 
 .carnet-doc blockquote {
   position: relative;
@@ -399,7 +407,8 @@ html[data-theme='dark'] .carnet-doc :not(pre) > code {
 .ctx-menu .divider-swatch svg { width: 10px; height: 10px; }
 
 /* Blocks of a collapsed divider's section (node decoration, or class set directly on top-level blocks, by divider.js). */
-.carnet-doc .divider-hidden { display: none !important; }
+/* Collapsed sections and groups are printed whole: nothing on paper would tell that text is missing. */
+@media not print { .carnet-doc .divider-hidden { display: none !important; } }
 
 /* ---------------------------------------------------------------- group (collapsible section) */
 .carnet-doc .group {
@@ -484,7 +493,7 @@ html[data-theme='dark'] .carnet-doc :not(pre) > code {
 }
 
 /* Collapsed: only the title stays visible. */
-.carnet-doc .group[data-collapsed='true'] > .group-content > :not(:first-child) { display: none; }
+@media not print { .carnet-doc .group[data-collapsed='true'] > .group-content > :not(:first-child) { display: none; } }
 .carnet-doc .group[data-collapsed='true'] { padding-bottom: 0.2em; }
 
 .carnet-doc .group-hint {
@@ -555,4 +564,6 @@ html[data-theme='dark'] .carnet-doc :not(pre) > code {
   .carnet-doc .divider-hint { display: none; }
   .carnet-doc .group { border-color: var(--border-strong); padding-left: 0.6em; }
   .carnet-doc .group::before { display: none; }
+  .carnet-doc .group-title:has(> br.ProseMirror-trailingBreak:only-child) { display: none; } /* no title: only a placeholder */
+  .carnet-doc :is(.search-match, .search-match-current) { background: none; box-shadow: none; }
 }

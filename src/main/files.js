@@ -197,7 +197,7 @@ function countEols(text) {
 }
 
 function eolFromCounts({ crlf, lf, cr }) {
-  if (crlf === 0 && lf === 0 && cr === 0) return 'crlf';
+  if (crlf === 0 && lf === 0 && cr === 0) return DEFAULT_EOL;
   if (crlf >= lf && crlf >= cr) return 'crlf';
   if (lf >= cr) return 'lf';
   return 'cr';
@@ -284,6 +284,9 @@ function encodeText(text, encoding, bom) {
 // ---------------------------------------------------------------------------------------------
 // Atomic writes
 // ---------------------------------------------------------------------------------------------
+
+/** End of line of new documents. */
+const DEFAULT_EOL = process.platform === 'win32' ? 'crlf' : 'lf';
 
 const isPermissionError = (err) => !!err && ['EPERM', 'EACCES', 'EBUSY'].includes(err.code);
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -524,7 +527,7 @@ function newFileData(filePath) {
     encoding: 'utf8',
     bom: false,
     lossy: false,
-    eol: 'crlf',
+    eol: DEFAULT_EOL,
     mixedEol: false,
     size: 0,
     mtimeMs: 0,
@@ -547,7 +550,7 @@ async function saveTextFile(opts) {
     if (typeof content !== 'string') return { ok: false, error: t('Contenu non valide') };
     const full = path.resolve(target);
     const isCarnet = kindForPath(full) === 'carnet';
-    const eol = EOLS[opts.eol] ? opts.eol : 'crlf';
+    const eol = EOLS[opts.eol] ? opts.eol : DEFAULT_EOL;
     // .carnet is always UTF-8 JSON without BOM (format contract).
     const encoding = isCarnet ? 'utf8' : opts.encoding;
     const bom = isCarnet ? false : !!opts.bom;
@@ -682,7 +685,10 @@ const SAVE_KINDS = {
   },
   carnet: {
     ext: '.carnet',
-    filters: () => [{ name: t('Documents Carnet'), extensions: ['carnet'] }],
+    filters: () => [
+      { name: t('Documents Carnet'), extensions: ['carnet'] },
+      { name: t('Documents Markdown'), extensions: ['md', 'markdown'] },
+    ],
   },
   markdown: {
     ext: '.md',
@@ -720,10 +726,12 @@ function rememberDirectory(dir) {
 }
 
 /** Returns a file name forced to the extension required by `kind`. */
-function withKindExtension(fileName, kind) {
+function withKindExtension(fileName, kind, rich = false) {
   const spec = SAVE_KINDS[kind] || SAVE_KINDS.text;
   const ext = path.extname(fileName);
   const lower = ext.toLowerCase();
+  // A formatted document can be saved in either format: the extension chosen decides.
+  if (rich && kind !== 'text' && ['.carnet', '.md', '.markdown'].includes(lower)) return fileName;
   if (kind === 'text') {
     if (!ext || lower === '.carnet') return fileName.slice(0, fileName.length - ext.length) + '.txt';
     return fileName; // keep .log, .ini, .csv… when saving as plain text
@@ -765,7 +773,7 @@ async function showOpenDialog(win) {
 }
 
 /** Shows the native "Enregistrer sous" dialog. Returns the chosen absolute path or null. */
-async function showSaveDialog(win, { defaultPath, kind } = {}) {
+async function showSaveDialog(win, { defaultPath, kind, rich } = {}) {
   const { dialog } = require('electron');
   const k = SAVE_KINDS[kind] ? kind : 'text';
   const spec = SAVE_KINDS[k];
@@ -786,13 +794,13 @@ async function showSaveDialog(win, { defaultPath, kind } = {}) {
     title: t('Enregistrer sous'),
     defaultPath: path.join(dir, withKindExtension(name, k)),
     buttonLabel: t('Enregistrer'),
-    filters: spec.filters(),
+    filters: rich && k === 'markdown' ? [spec.filters()[0], SAVE_KINDS.carnet.filters()[0]] : spec.filters(),
     properties: ['showOverwriteConfirmation', 'dontAddToRecent'],
   };
   const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
   if (res.canceled || !res.filePath) return null;
   let chosen = res.filePath;
-  const fixed = path.join(path.dirname(chosen), withKindExtension(path.basename(chosen), k));
+  const fixed = path.join(path.dirname(chosen), withKindExtension(path.basename(chosen), k, !!rich));
   if (fixed !== chosen) {
     // We changed the name after the dialog's own overwrite check: confirm ourselves.
     if (await exists(fixed)) {

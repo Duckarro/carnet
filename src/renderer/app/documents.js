@@ -3,19 +3,24 @@ import { APP_VERSION } from '../version.js';
 import { bridge } from '../bridge.js';
 import { createEditor, getCarnetSchema } from '../editor/createEditor.js';
 import {
-  textToDocJSON, docToText, serializeCarnet, parseCarnet, docToMarkdown,
+  textToDocJSON, docToText, serializeCarnet, parseCarnet,
 } from '../editor/serialize.js';
+import {
+  parseMarkdownFile, markdownSource, markdownSourceFor, writeMarkdownFile, markdownLosses, unfolded, linkAnchor, isWrittenLink,
+} from '../editor/markdownFile.js';
 import { confirmDialog, toast } from '../ui/dialogs.js';
 import { getSetting, setSetting, addRecentFile } from './settings.js';
 import { state, emit, getTab, activeTab, nextTabId } from './state.js';
 import { createLargeHost, largeCaretInfo, relabelLargeHost } from './largeFile.js';
-import { basename, extname, withExt, samePath, rafThrottle } from './util.js';
+import { basename, dirname, extname, withExt, samePath, rafThrottle } from './util.js';
 import { getLineStarts, lineNumberAt } from './findbar.js';
 import { t, getLanguage } from '../i18n.js';
 import { setSpellOptions, spellLanguage } from '../editor/ext/spellcheck.js';
 import { repairTables } from '../editor/ext/table.js';
 // Namespace import: hideAllSpoilers may be absent from older versions of spoiler.js.
+import { goToHeading } from '../editor/ext/smartlink.js';
 import * as spoilerExt from '../editor/ext/spoiler.js';
+import { IS_POSIX } from '../platform.js';
 
 /**
  * Title of a new document. Stored as is (tab.title, session) whatever the UI language: show it through
@@ -68,7 +73,7 @@ function baseTab(opts) {
     kind: opts.kind || 'text',
     mode: opts.mode || 'plain',
     encoding: opts.encoding || 'utf8',
-    eol: opts.eol || 'crlf',
+    eol: opts.eol || (IS_POSIX ? 'lf' : 'crlf'),
     bom: !!opts.bom,
     dirty: false,
     docDirty: false,
@@ -81,6 +86,9 @@ function baseTab(opts) {
     savedDoc: null,
     savedMode: opts.mode || 'plain',
     meta: opts.meta || null,
+    md: null, // formatted `.md`: source of each block (markdownFile.js)
+    mdDisk: typeof opts.mdDisk === 'string' ? opts.mdDisk : null, // `.md`: text of the file as last read or saved
+    mdLossesOk: new Set(), // what the user accepted to lose by saving as `.md`
     spellLang: spellLangOf(opts.spellLang ?? opts.meta?.lang), // null = guessed from the text
     missing: false,
     docVersion: 0,
@@ -122,6 +130,7 @@ function mountEditor(tab, content, replaceHost = null) {
     throw err;
   }
   tab.editor = editor;
+  editor.storage.smartLink.isExact = (attrs) => !!tab.md && isWrittenLink(tab.md, attrs);
   tab.lastDoc = editor.state.doc;
   setSpellOptions(editor, {
     enabled: !!getSetting('spellcheck'), lang: tab.spellLang, fallback: getLanguage(), onLanguage: () => emit('docinfo', tab),
@@ -175,11 +184,17 @@ function onEditorTransaction(tab, tr) {
   emit('content', tab);
 }
 
+/** A `.md` file does not store what is folded: folding never makes it "modified". */
+const sameContent = (tab, a, b) => a.eq(b) || (tab.kind === 'markdown' && unfolded(a).eq(unfolded(b)));
+
+/** Formatted `.md` whose text was changed in the source view in a way that does not show (« * » → « - »…). */
+const sourceEdited = (tab) => tab.kind === 'markdown' && tab.mode === 'rich' && !!tab.md && tab.mdDisk !== null && tab.md.source !== tab.mdDisk;
+
 export function recomputeDirty(tab) {
   if (tab.large) tab.docDirty = tab.large.textarea.value !== tab.large.savedText;
-  else if (tab.editor && !tab.editor.isDestroyed) tab.docDirty = !(tab.savedDoc && tab.editor.state.doc.eq(tab.savedDoc));
+  else if (tab.editor && !tab.editor.isDestroyed) tab.docDirty = !(tab.savedDoc && sameContent(tab, tab.editor.state.doc, tab.savedDoc));
   // A file deleted / moved on disk: this tab holds the only copy, so closing it must ask.
-  const dirty = tab.docDirty || tab.metaDirty || tab.mode !== tab.savedMode || !!tab.missing;
+  const dirty = tab.docDirty || tab.metaDirty || tab.mode !== tab.savedMode || !!tab.missing || !!tab.diskNewer || sourceEdited(tab);
   if (dirty !== tab.dirty) {
     tab.dirty = dirty;
     emit('tab', tab);
@@ -201,6 +216,7 @@ function markSaved(tab, snap = null) {
     tab.savedDoc = doc;
   }
   tab.savedMode = tab.mode;
+  tab.diskNewer = false;
   tab.metaDirty = false;
   tab.docDirty = false;
   recomputeDirty(tab);
@@ -217,10 +233,101 @@ function baselineFromJSON(ed, json) {
   return node;
 }
 
+// ---- `.md` files --------------------------------------------------------------------------------
+// tab.kind 'markdown'. Two views of the same file: formatted (mode 'rich') and its source text (mode 'plain').
+
+export const isMarkdownPath = (path) => ['.md', '.markdown'].includes(extname(path));
+
+/** Longer files open as source text: thousands of formatted blocks make the editor slow. */
+const MAX_FORMATTED_MD = 1024 * 1024;
+
+/** { content, markdown } to show `text` with its formatting, null when it has to stay a source text. */
+export function formattedMarkdown(text, path) {
+  if (text.length > MAX_FORMATTED_MD) return null;
+  try {
+    const markdown = parseMarkdownFile(text, { dir: dirname(path) });
+    repairTables(getCarnetSchema().nodeFromJSON(markdown.doc)).check();
+    return { content: markdown.doc, markdown };
+  } catch (err) {
+    console.warn('[carnet] markdown file shown as text', err);
+    return null;
+  }
+}
+
+const rememberMarkdown = (tab, markdown) => { tab.md = markdownSource(markdown, baselineFromJSON(tab.editor, markdown.doc)); };
+
+/** What saving the tab as `.md` writes: { text, memory } (memory: null for a source text). */
+function markdownOf(tab, doc = tab.editor.state.doc, dir = null) {
+  if (tab.mode !== 'rich') return { text: docToText(doc), memory: null };
+  const memory = tab.md ? markdownSourceFor(tab.md, doc.type.schema) : null;
+  return writeMarkdownFile(doc, memory, { dir: dir ?? undefined });
+}
+
+/** Puts another content in the tab (fresh undo history), at about the same place on screen. */
+function remount(tab, content) {
+  const { editor, host } = tab;
+  const at = host.scrollTop / Math.max(1, host.scrollHeight - host.clientHeight);
+  mountEditor(tab, content, host);
+  try { editor.destroy(); } catch (err) { console.warn(err); }
+  tab.host.hidden = host.hidden;
+  tab.host.scrollTop = at * (tab.host.scrollHeight - tab.host.clientHeight);
+}
+
+/** Formatting of the tab a `.md` file cannot keep, one French label each, without what was accepted already. */
+function newLosses(tab) {
+  const { doc } = tab.editor.state;
+  return markdownLosses(doc, tab.md ? markdownSourceFor(tab.md, doc.type.schema) : null).filter((l) => !tab.mdLossesOk.has(l));
+}
+
+const bullets = (losses) => losses.map((l) => `• ${t(l)}`).join('\n');
+
+/** Switches a `.md` tab to its source text; asks first when that would drop formatting not saved anywhere. */
+export async function showMarkdownSource(tab) {
+  if (tab?.kind !== 'markdown' || !tab.editor || tab.mode !== 'rich') return false;
+  const losses = tab.dirty ? newLosses(tab) : [];
+  if (losses.length) {
+    const r = await confirmDialog({
+      title: t('Afficher la source Markdown ?'),
+      message: `${t('Le Markdown ne peut pas conserver :')}\n${bullets(losses)}\n\n${t('Cette mise en forme sera retirée du document. Le texte est conservé.')}`,
+      confirmText: t('Afficher la source'),
+      cancelText: t('Annuler'),
+    });
+    if (r !== 'confirm' || !state.tabs.includes(tab)) return false;
+  }
+  return setMarkdownView(tab, false);
+}
+
+/** Switches a `.md` tab between its formatted view and its source text. Unsaved changes are kept. */
+export function setMarkdownView(tab, formatted) {
+  if (tab?.kind !== 'markdown' || !tab.editor || tab.saving || (tab.mode === 'rich') === formatted) return false;
+  const { text } = markdownOf(tab);
+  const next = formatted ? formattedMarkdown(text, tab.path) : { content: textToDocJSON(text) };
+  if (!next) {
+    toast(t('Ce fichier Markdown est trop long pour être affiché avec sa mise en forme.'), { kind: 'info' });
+    return false;
+  }
+  tab.mode = formatted ? 'rich' : 'plain';
+  tab.savedMode = tab.mode;
+  tab.md = null;
+  remount(tab, next.content);
+  if (formatted) rememberMarkdown(tab, next.markdown);
+  tab.savedDoc = tab.editor.state.doc;
+  if (tab.mdDisk !== null && text !== tab.mdDisk) {
+    const disk = formatted ? formattedMarkdown(tab.mdDisk, tab.path)?.content : textToDocJSON(tab.mdDisk);
+    try { tab.savedDoc = disk ? baselineFromJSON(tab.editor, disk) : null; } catch { tab.savedDoc = null; }
+  }
+  recomputeDirty(tab);
+  emit('docinfo', tab);
+  emit('content', tab);
+  if (state.activeId === tab.id) { emit('active', tab); focusTab(tab); }
+  return true;
+}
+
 /**
  * Creates a tab (not yet inserted in the list).
  * opts: { path, title, kind, mode, encoding, eol, bom, mtimeMs, meta, content (PM JSON), largeText, savedContent }
  * savedContent: PM JSON of the clean on-disk state when it differs from `content` (session restore).
+ * `.md` files: mdDisk (text of the file) and, for the formatted view, markdown (parseMarkdownFile of that text).
  */
 export function createTab(opts = {}) {
   const tab = baseTab(opts);
@@ -233,6 +340,7 @@ export function createTab(opts = {}) {
     if (opts.savedContent) {
       try { tab.savedDoc = baselineFromJSON(ed, opts.savedContent); } catch { tab.savedDoc = null; }
     }
+    if (opts.markdown) rememberMarkdown(tab, opts.markdown);
   }
   if (opts.savedMode) tab.savedMode = opts.savedMode;
   if (opts.metaDirty) tab.metaDirty = true;
@@ -241,8 +349,11 @@ export function createTab(opts = {}) {
   return tab;
 }
 
-/** Tab from a FileData returned by the bridge. Throws a French Error on invalid content. */
-export function tabFromFileData(fd) {
+/**
+ * Tab from a FileData returned by the bridge. Throws a French Error on invalid content.
+ * `view`: 'rich' | 'plain' for a `.md` file (default: the setting).
+ */
+export function tabFromFileData(fd, { view } = {}) {
   if (!fd || typeof fd.content !== 'string') throw new Error(t('Le contenu du fichier est illisible.'));
   const isCarnet = fd.kind === 'carnet' || extname(fd.path) === '.carnet';
   const common = {
@@ -255,6 +366,12 @@ export function tabFromFileData(fd) {
     return createTab({ ...common, kind: 'carnet', mode: 'rich', encoding: 'utf8', bom: false, content: doc, meta: meta || null });
   }
   if (fd.tooLarge) return createTab({ ...common, kind: 'text', mode: 'plain', largeText: fd.content });
+  if (isMarkdownPath(fd.path)) {
+    const md = { ...common, kind: 'markdown', mdDisk: fd.content };
+    const formatted = (view ?? (getSetting('markdownFormatted') !== false ? 'rich' : 'plain')) === 'rich'
+      ? formattedMarkdown(fd.content, fd.path) : null;
+    return createTab(formatted ? { ...md, mode: 'rich', ...formatted } : { ...md, mode: 'plain', content: textToDocJSON(fd.content) });
+  }
   return createTab({ ...common, kind: 'text', mode: 'plain', content: textToDocJSON(fd.content) });
 }
 
@@ -445,6 +562,16 @@ export function openFiles(list, opts = {}) {
   return last;
 }
 
+/** Link to another `.md` file clicked in a `.md` tab: opened here, at its "#title". null: not for Carnet. */
+export async function openLinkedDocument(attrs, path) {
+  const from = activeTab();
+  if (from?.kind !== 'markdown' || !isMarkdownPath(path)) return null;
+  const anchor = from.md ? linkAnchor(from.md, attrs) : null;
+  const tab = samePath(path, from.path) ? from : await openPath(path);
+  if (tab && anchor && tab.mode === 'rich') goToHeading(tab.editor.view, anchor);
+  return !!tab;
+}
+
 export async function openPath(path, opts = {}) {
   const existing = findTabByPath(path);
   if (existing) { activateTab(existing.id); return existing; }
@@ -481,6 +608,12 @@ function enableRich(tab) {
 export async function requestRich(tab, retry = null) {
   if (!tab?.editor || tab.large) return false;
   if (tab.mode === 'rich') { try { retry?.(); } catch (err) { console.error(err); } return true; }
+  if (tab.kind === 'markdown') { // source text of a `.md` file: formatting is for its other view
+    if (setMarkdownView(tab, true) && retry) {
+      toast(t('Le fichier est maintenant affiché avec sa mise en forme. Sélectionnez le texte à mettre en forme.'), { kind: 'info' });
+    }
+    return true;
+  }
   if (tab.richPending) return false;
   tab.richPending = true;
   try {
@@ -515,6 +648,7 @@ export async function requestRich(tab, retry = null) {
 
 export async function convertToPlain(tab) {
   if (!tab?.editor || tab.mode !== 'rich') return false;
+  if (tab.kind === 'markdown') return showMarkdownSource(tab);
   const r = await confirmDialog({
     title: t('Convertir en texte brut ?'),
     message: t('Toute la mise en forme (titres, gras, listes, groupes, blocs de code, couleurs…) sera supprimée. Le texte et les liens sont conservés.\n\nVous pourrez annuler la conversion avec Ctrl+Z.'),
@@ -584,10 +718,10 @@ function exportDefaultPath(tab, ext) {
   return tab.path && samePath(p, tab.path) ? withExt(tab.path, ` (export)${ext}`) : p;
 }
 
-/** 'carnet' when the document must be written as a .carnet file. */
+/** 'carnet' | 'markdown' (formatted `.md`) | 'text' (written as it is): how the document is saved. */
 export function saveFormat(tab) {
   if (tab.large) return 'text';
-  if (tab.mode === 'rich') return 'carnet';
+  if (tab.mode === 'rich') return tab.kind === 'markdown' ? 'markdown' : 'carnet';
   return tab.kind === 'carnet' ? 'carnet' : 'text';
 }
 
@@ -619,6 +753,25 @@ async function unchangedOnDisk(tab, path) {
   return !info.mtimeMs || !tab.mtimeMs || info.mtimeMs <= tab.mtimeMs + 1;
 }
 
+/**
+ * Asks before writing a `.md` file that cannot keep some of the formatting.
+ * 'ok' | 'carnet' (save as .carnet instead) | 'cancel'
+ */
+async function checkMarkdown(tab) {
+  const losses = newLosses(tab);
+  if (!losses.length) return 'ok';
+  if (state.activeId !== tab.id) activateTab(tab.id, { focus: false }); // « Enregistrer tout »
+  const r = await confirmDialog({
+    title: t('Enregistrer en Markdown ?'),
+    message: `${t('« {name} » sera enregistré en .md, un format qui ne peut pas conserver :', { name: displayTitle(tab) })}\n${bullets(losses)}\n\n${t('Le texte est conservé. Le format Carnet (.carnet) garde toute la mise en forme.')}`,
+    confirmText: t('Enregistrer en .md'),
+    secondaryText: t('Enregistrer en .carnet'),
+    cancelText: t('Annuler'),
+  });
+  if (r === 'confirm') { for (const l of losses) tab.mdLossesOk.add(l); return 'ok'; }
+  return r === 'secondary' ? 'carnet' : 'cancel';
+}
+
 /** Saves the tab. Resolves true on success. */
 export async function saveTab(tab = activeTab(), { saveAs = false } = {}) {
   if (!tab || tab.saving || !state.tabs.includes(tab)) return false;
@@ -626,29 +779,45 @@ export async function saveTab(tab = activeTab(), { saveAs = false } = {}) {
   if (!tab.large && (!tab.editor || tab.editor.isDestroyed)) return false;
   tab.saving = true;
   try {
-    let format = saveAs && !tab.large ? (tab.mode === 'rich' ? 'carnet' : 'text') : saveFormat(tab);
+    let format = saveAs && !tab.large && tab.mode !== 'rich' ? 'text' : saveFormat(tab);
     let path = tab.path;
-    const needsDialog = saveAs || !path || (format === 'carnet' && extname(path) !== '.carnet');
-    if (needsDialog) {
+    let needsDialog = saveAs || !path || (format === 'carnet' && extname(path) !== '.carnet');
+    if (format === 'markdown' && !needsDialog && tab.dirty) {
+      const answer = await checkMarkdown(tab);
+      if (answer === 'cancel') return false;
+      if (answer === 'carnet') { format = 'carnet'; needsDialog = true; }
+    }
+    while (needsDialog) {
+      needsDialog = false;
       let defaultPath;
       if (format === 'carnet') defaultPath = defaultPathFor(tab, '.carnet');
+      else if (format === 'markdown') defaultPath = isMarkdownPath(tab.path) ? tab.path : defaultPathFor(tab, '.md');
       else if (tab.path && extname(tab.path) !== '.carnet') defaultPath = tab.path;
       else defaultPath = defaultPathFor(tab, '.txt');
       let chosen = null;
-      try { chosen = await bridge.saveFileDialog({ defaultPath, kind: format === 'carnet' ? 'carnet' : 'text' }); } catch (err) {
+      try { chosen = await bridge.saveFileDialog({ defaultPath, kind: format, rich: true }); } catch (err) {
         toast(t('Enregistrement impossible : {error}', { error: err?.message || err }), { kind: 'error' });
         return false;
       }
       if (!chosen) return false;
       path = chosen;
-      if (format === 'carnet' && extname(path) !== '.carnet') path = `${path}.carnet`;
+      if (format !== 'text') { // .carnet or .md: the name chosen decides
+        format = isMarkdownPath(path) ? 'markdown' : 'carnet';
+        if (format === 'carnet' && extname(path) !== '.carnet') path = `${path}.carnet`;
+      }
       if (format === 'text' && extname(path) === '.carnet' && !tab.large) format = 'carnet';
       const other = findTabByPath(path);
       if (other && other !== tab) {
         toast(t("« {name} » est déjà ouvert dans un autre onglet. Fermez-le avant de l'écraser.", { name: basename(path) }), { kind: 'error' });
         return false;
       }
-    } else if (!tab.dirty && !tab.missing && (await unchangedOnDisk(tab, path))) {
+      if (format === 'markdown') {
+        const answer = await checkMarkdown(tab);
+        if (answer === 'cancel') return false;
+        if (answer === 'carnet') { format = 'carnet'; needsDialog = true; }
+      }
+    }
+    if (samePath(path, tab.path) && !saveAs && !tab.dirty && !tab.missing && (await unchangedOnDisk(tab, path))) {
       // Clean document already on disk: nothing to write (keeps the file byte-identical, e.g. mixed line endings).
       return true;
     }
@@ -659,13 +828,16 @@ export async function saveTab(tab = activeTab(), { saveAs = false } = {}) {
     let content;
     let opts;
     let meta = null;
+    let memory = null;
     const now = new Date().toISOString();
     if (format === 'carnet') {
       meta = { created: tab.meta?.created || now, modified: now, app: APP_ID, ...(tab.spellLang ? { lang: tab.spellLang } : {}) };
       content = serializeCarnet(snap.doc.toJSON(), meta);
       opts = { encoding: 'utf8', bom: false, eol: 'lf' };
     } else {
-      content = tab.large ? snap.text : docToText(snap.doc);
+      if (tab.large) content = snap.text;
+      else if (format === 'markdown') ({ text: content, memory } = markdownOf(tab, snap.doc, dirname(path)));
+      else content = docToText(snap.doc);
       const ansi = await checkAnsi(tab, content);
       if (ansi === 'cancel') return false;
       if (ansi === 'lossy') content = content.replace(NOT_CP1252, '?');
@@ -682,13 +854,15 @@ export async function saveTab(tab = activeTab(), { saveAs = false } = {}) {
     const renamed = !samePath(finalPath, tab.path);
     tab.path = finalPath;
     tab.title = basename(finalPath);
-    tab.kind = format === 'carnet' ? 'carnet' : 'text';
+    tab.kind = format === 'carnet' ? 'carnet' : isMarkdownPath(finalPath) && !tab.large ? 'markdown' : 'text';
+    tab.md = memory;
+    tab.mdDisk = tab.kind === 'markdown' ? memory?.source ?? content : null; // (ANSI: `content` may hold « ? »)
     tab.mtimeMs = res.mtimeMs || Date.now();
     tab.missing = false;
     if (meta) tab.meta = meta;
     // What main actually wrote (it falls back to UTF-8 when the text does not fit in ANSI).
     if (typeof res.encoding === 'string' && res.encoding) {
-      if (format === 'text' && res.encoding !== opts.encoding) {
+      if (format !== 'carnet' && res.encoding !== opts.encoding) {
         toast(t('« {name} » a été enregistré en UTF-8 : certains caractères ne peuvent pas être représentés en ANSI.', { name: tab.title }), { kind: 'info', timeout: 8000 });
       }
       tab.encoding = res.encoding;
@@ -722,7 +896,9 @@ export async function exportTab(tab, format) {
   const ext = isMd ? '.md' : '.txt';
   let content;
   try {
-    content = isMd && tab.editor ? docToMarkdown(tab.editor.state.doc) : tabText(tab);
+    content = isMd && tab.editor && (tab.kind !== 'markdown' || tab.mode === 'rich')
+      ? writeMarkdownFile(tab.editor.state.doc, tab.md && markdownSourceFor(tab.md, tab.editor.schema)).text
+      : tabText(tab);
   } catch (err) {
     toast(t('Exportation impossible : {error}', { error: err?.message || err }), { kind: 'error' });
     return false;
@@ -756,6 +932,7 @@ export async function exportTab(tab, format) {
 export function replaceTabContent(tab, fd) {
   const isCarnet = tab.kind === 'carnet' || extname(fd.path) === '.carnet';
   let content = null;
+  let markdown = null;
   if (isCarnet) {
     const parsed = parseCarnet(fd.content, getCarnetSchema());
     content = parsed.doc;
@@ -764,9 +941,15 @@ export function replaceTabContent(tab, fd) {
     tab.mode = 'rich';
     tab.kind = 'carnet';
   } else if (!fd.tooLarge) {
-    content = textToDocJSON(fd.content);
-    tab.mode = 'plain';
-  }
+    const md = isMarkdownPath(fd.path);
+    const formatted = md && tab.mode === 'rich' ? formattedMarkdown(fd.content, fd.path) : null;
+    content = formatted?.content ?? textToDocJSON(fd.content);
+    markdown = formatted?.markdown ?? null;
+    tab.mode = formatted ? 'rich' : 'plain';
+    tab.kind = md ? 'markdown' : 'text';
+    tab.mdDisk = md ? fd.content : null;
+  } else tab.kind = 'text';
+  tab.md = null;
   tab.encoding = isCarnet ? 'utf8' : (fd.encoding || tab.encoding);
   tab.bom = isCarnet ? false : !!fd.bom;
   tab.eol = fd.eol || tab.eol;
@@ -782,6 +965,7 @@ export function replaceTabContent(tab, fd) {
   } else {
     tab.large = null;
     mountEditor(tab, content, oldHost);
+    if (markdown) rememberMarkdown(tab, markdown);
   }
   try { oldEditor?.destroy(); } catch (err) { console.warn(err); }
   if (tab.host) tab.host.hidden = !!wasHidden;
@@ -902,6 +1086,7 @@ export async function checkDiskChanges() {
       if (!info.mtimeMs || !tab.mtimeMs || info.mtimeMs <= tab.mtimeMs + 1) continue;
       tab.mtimeMs = info.mtimeMs;
       if (tab.dirty) {
+        tab.diskNewer = true; // undoing these changes does not give the file on disk back
         toast(t('« {name} » a été modifié par un autre programme. Vos modifications non enregistrées sont conservées.', { name: displayTitle(tab) }), { kind: 'info', timeout: 8000 });
         continue;
       }
@@ -963,6 +1148,8 @@ export function caretInfo(tab) {
   }
   // Selected table cells are one range each.
   const selected = selection.empty ? 0
-    : selection.ranges.reduce((n, r) => n + doc.textBetween(r.$from.pos, r.$to.pos, '\n', leafText).length, 0);
+    : selection.ranges.reduce((n, { $from, $to }) => n + ($from.sameParent($to)
+      ? $from.parent.textBetween($from.parentOffset, $to.parentOffset, '\n', leafText) // not from the start of the document for each cell
+      : doc.textBetween($from.pos, $to.pos, '\n', leafText)).length, 0);
   return { line: Math.max(1, line), col, selected, total };
 }

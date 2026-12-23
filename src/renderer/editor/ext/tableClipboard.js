@@ -1,6 +1,6 @@
 // Tables on the clipboard (used by ext/clipboard.js):
-// - cleanPastedHTML: HTML of other applications holding a table (Excel, Sheets, Word, web pages) → what the schema can
-//   read: styles of the <style> block and of the cells themselves, spreadsheet leftovers, one-cell tables;
+// - cleanPastedHTML: HTML of other applications (Excel, Sheets, Word, web pages) → what the schema can read: lists and
+//   blank lines of word processors (foreignHtml.js); for tables, styles of the <style> block and of the cells themselves, spreadsheet leftovers, one-cell tables;
 // - pasteIntoCells: cells, or tab-separated text, pasted with the caret in a table fill the cells from there;
 // - exportTableStyles: inline borders and fills on copied tables, for applications that do not have our style sheet.
 import { Fragment, Slice } from '@tiptap/pm/model';
@@ -8,6 +8,7 @@ import { closeHistory } from '@tiptap/pm/history';
 import { Transform } from '@tiptap/pm/transform';
 import { CellSelection, TableMap, __pastedCells as pastedCells, cellAround } from '@tiptap/pm/tables';
 import { inlineFromText } from '../serialize.js';
+import { blankLines, checkLists, wordLists } from './foreignHtml.js';
 import { TABLE_LIMITS, cellNodes, changeCells, columnWidths, repairTable } from './table.js'; // used at run time only (import cycle)
 import { crossesTableEdge } from './tableSelection.js';
 import { TEXT_ALIGN_TYPES } from './textAlign.js';
@@ -79,11 +80,12 @@ function wrapCellFormatting(cell) {
 }
 
 /**
- * Removes what is hidden (filtered rows, and the empty row Excel adds at the end to give the column widths). A merged
- * cell loses the hidden rows it ran through.
+ * Removes what is hidden (filtered rows, and the empty row that Excel (hidden) or Word (height 0) adds at the end to give
+ * the column widths). A merged cell loses the hidden rows it ran through.
  */
 function removeHidden(body) {
-  const hidden = [...body.querySelectorAll('[style*="display"]')].filter((el) => el.style.display === 'none');
+  const hidden = [...body.querySelectorAll('[style*="display"], tr[height="0"]')].filter((el) => el.style.display === 'none'
+    || (el.getAttribute('height') === '0' && el.tagName === 'TR' && !el.textContent.trim() && !el.querySelector('img, input')));
   if (!hidden.length) return;
   const gone = new Set(hidden);
   for (const table of body.querySelectorAll('table')) {
@@ -111,14 +113,19 @@ function renameElement(el, tag) {
 }
 
 /**
- * HTML on the clipboard, before it is parsed. Only touches HTML with a table that does not come from Carnet. It is
- * handled in an inert document: no script runs, nothing is loaded.
+ * HTML on the clipboard, before it is parsed. Never touches what comes from Carnet, and gives back the same string when
+ * there is nothing to change. It is handled in an inert document: no script runs, nothing is loaded.
  */
 export function cleanPastedHTML(html) {
-  if (!/<table/i.test(html) || html.length > MAX_HTML || /\sdata-pm-slice=/.test(html)) return html;
+  if (!/<table|<br|mso-list|checkbox/i.test(html) || html.length > MAX_HTML || /\sdata-pm-slice=/.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const { body } = doc;
-  if (!body.querySelector('table')) return html;
+  const changed = [wordLists, blankLines, checkLists].map((fix) => fix(doc)).includes(true);
+  if (!body.querySelector('table')) {
+    if (!changed) return html;
+    // ProseMirror applies the style sheet of the page (bold given by a class…): keep it.
+    return [...doc.head.querySelectorAll('style')].map((el) => el.outerHTML).join('') + body.innerHTML;
+  }
 
   // Excel gives a text overflowing on empty cells as one wide cell: these are separate cells.
   let budget = MAX_CELLS; // in all: the page may have any number of them
@@ -151,9 +158,10 @@ export function cleanPastedHTML(html) {
   // A table of one cell is a value copied from a spreadsheet, or the frame of a web page: only its content counts.
   for (const table of [...body.querySelectorAll('table')].reverse()) {
     if (!table.querySelector('td, th')) { table.remove(); continue; }
-    if (table.rows.length !== 1 || table.rows[0].cells.length !== 1) continue;
+    const cells = [...table.rows].flatMap((row) => [...row.cells]); // a cell merged over several rows leaves empty rows
+    if (cells.length !== 1) continue;
     const box = doc.createElement('div');
-    box.append(...table.rows[0].cells[0].childNodes);
+    box.append(...cells[0].childNodes);
     table.replaceWith(box);
   }
   return body.innerHTML;

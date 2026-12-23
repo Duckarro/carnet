@@ -4,6 +4,7 @@
 import { mergeAttributes, textblockTypeInputRule } from '@tiptap/core';
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight';
 import { Plugin, PluginKey, Selection, TextSelection, NodeSelection } from '@tiptap/pm/state';
+import { closeHistory } from '@tiptap/pm/history';
 import { CellSelection } from '@tiptap/pm/tables';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { createLowlight, common } from 'lowlight';
@@ -960,6 +961,7 @@ class CodeBlockView {
     if (n !== this.lineCount) {
       this.lineCount = n;
       this.lineInfo.textContent = formatLineCount(n);
+      this.dom.classList.toggle('is-long', n > 40); // may be split across printed pages
       let s = '1';
       for (let i = 2; i <= n; i++) s += `\n${i}`;
       this.gutter.textContent = s;
@@ -1213,6 +1215,21 @@ function findCodeBlock(state, typeName) {
  * ---------------------------------------------------------------------------------------------- */
 
 /** Folds / unfolds the given [pos, node] code blocks; a caret inside a folded one moves just after it. */
+const PAIRS = { '"': '"', "'": "'", '`': '`', '(': ')', '[': ']', '{': '}' };
+
+/** Typing a quote or an opening bracket over selected code puts the pair around it (like VS Code). */
+function surroundSelection(view, text, typeName) {
+  const { state } = view;
+  const { selection } = state;
+  if (!view.editable || !Object.hasOwn(PAIRS, text) || !(selection instanceof TextSelection) || selection.empty) return false;
+  const { $from, $to, anchor, head, from, to } = selection;
+  if ($from.parent.type.name !== typeName || !$from.sameParent($to)) return false;
+  const tr = state.tr.insertText(PAIRS[text], to).insertText(text, from);
+  tr.setSelection(TextSelection.create(tr.doc, anchor + 1, head + 1)); // still selected: another pair can follow
+  view.dispatch(closeHistory(tr).scrollIntoView()); // its own undo step
+  return true;
+}
+
 function foldCodeBlocks(tr, blocks, collapsed) {
   const pristine = tr.steps.length === 0;
   for (const [pos, node] of blocks) {
@@ -1284,6 +1301,12 @@ export const SmartCodeBlock = CodeBlockLowlight.extend({
         default: false,
         parseHTML: (element) => element.getAttribute('data-collapsed') === 'true',
         renderHTML: (attrs) => (attrs.collapsed ? { 'data-collapsed': 'true' } : {}),
+      },
+      // Part of a `.md` file Carnet cannot show as formatting (HTML, front matter…): written back as it is.
+      verbatim: {
+        default: false,
+        parseHTML: (element) => element.getAttribute('data-verbatim') === 'true',
+        renderHTML: (attrs) => (attrs.verbatim ? { 'data-verbatim': 'true' } : {}),
       },
     };
   },
@@ -1646,6 +1669,23 @@ export const SmartCodeBlock = CodeBlockLowlight.extend({
         },
       },
     });
+    const surroundPlugin = new Plugin({
+      key: new PluginKey('carnetCodeSurround'),
+      props: {
+        // (not while composing: the provisional text of an input method comes here several times)
+        handleTextInput: (view, _from, _to, text) => !view.composing && surroundSelection(view, text, typeName),
+        handleDOMEvents: {
+          // Before the browser replaces the selection: when the typed character is also the first or last selected
+          // one, the change it makes looks like a mere deletion and handleTextInput is not called.
+          beforeinput(view, event) {
+            if (view.composing || event.inputType !== 'insertText' || !event.data) return false;
+            if (!surroundSelection(view, event.data, typeName)) return false;
+            event.preventDefault();
+            return true;
+          },
+        },
+      },
+    });
     // The caret can't stay in a folded block: search, undo, arrow keys… unfold it.
     const unfoldPlugin = new Plugin({
       key: new PluginKey('carnetCodeFold'),
@@ -1659,7 +1699,7 @@ export const SmartCodeBlock = CodeBlockLowlight.extend({
         return tr.setMeta('addToHistory', false);
       },
     });
-    return [pastePlugin, createHighlightPlugin(typeName), unfoldPlugin];
+    return [pastePlugin, surroundPlugin, createHighlightPlugin(typeName), unfoldPlugin];
   },
 
   addNodeView() {

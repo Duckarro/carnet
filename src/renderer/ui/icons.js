@@ -240,6 +240,7 @@ const SOURCES = {
   closeWindow: C_window_close,
   expandAll: C_expand_all,
   collapseAll: C_collapse_all,
+  unfoldSearch: S_expand_all, // settings
   expand: S_expand_all,
   collapse: S_collapse_all,
   warning: tight(S_report),
