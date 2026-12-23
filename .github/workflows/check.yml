@@ -16,12 +16,10 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, asar: release/win-unpacked/resources/app.asar }
-          - { os: macos-latest, asar: release/mac-arm64/Carnet.app/Contents/Resources/app.asar }
-          - { os: macos-15-intel, asar: release/mac/Carnet.app/Contents/Resources/app.asar }
           - { os: ubuntu-latest, asar: release/linux-unpacked/resources/app.asar }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    steps:
+    steps: &steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -55,9 +53,36 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: ${{ matrix.os }}
+          name: ${{ github.job }}-${{ matrix.os }}
           retention-days: 5
           path: |
             check/
             release/Carnet-*.*
             release/*.yml
+
+  # GitHub drops a job that gets no Mac within 15 minutes: several models, then other rounds while none is free.
+  mac:
+    strategy: &macs
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, asar: release/mac-arm64/Carnet.app/Contents/Resources/app.asar }
+          - { os: macos-15, asar: release/mac-arm64/Carnet.app/Contents/Resources/app.asar }
+          - { os: macos-15-intel, asar: release/mac/Carnet.app/Contents/Resources/app.asar }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps: *steps
+  mac-2:
+    needs: mac
+    if: ${{ always() && needs.mac.result == 'cancelled' }}
+    strategy: *macs
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps: *steps
+  mac-3:
+    needs: mac-2
+    if: ${{ always() && needs.mac-2.result == 'cancelled' }}
+    strategy: *macs
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps: *steps
