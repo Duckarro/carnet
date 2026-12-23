@@ -28,6 +28,7 @@ const failures = [];
 const check = (name, ok, detail) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : ` ${JSON.stringify(detail)}`}`);
   if (!ok) failures.push(name);
+  if (!ok && process.env.GITHUB_ACTIONS) console.log(`::error title=${name}::${JSON.stringify(detail)}`);
 };
 
 // Out of sight, except on the build machines (GitHub sets CI).
@@ -44,7 +45,7 @@ app.on('browser-window-created', (_e, w) => {
     app.exit(failures.length ? 1 : 0);
   }));
 });
-setTimeout(() => { console.log('FAIL timeout'); app.exit(1); }, 90000).unref();
+setTimeout(() => { check('timeout', false, 90); app.exit(1); }, 90000).unref();
 require(path.join(root, 'src/main/main.js'));
 
 async function run(w, wc) {

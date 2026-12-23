@@ -17,6 +17,7 @@ jobs:
         include:
           - { os: windows-latest, asar: release/win-unpacked/resources/app.asar }
           - { os: macos-latest, asar: release/mac-arm64/Carnet.app/Contents/Resources/app.asar }
+          - { os: macos-15-intel, asar: release/mac/Carnet.app/Contents/Resources/app.asar }
           - { os: ubuntu-latest, asar: release/linux-unpacked/resources/app.asar }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -42,9 +43,13 @@ jobs:
         env:
           CARNET_SMOKE_TEST: '1'
         run: |
+          trap 'test $? = 0 || echo "::error::the packaged application does not start"' EXIT
           case "$RUNNER_OS" in
             Windows) release/win-unpacked/Carnet.exe ;;
-            macOS) codesign --verify --deep release/mac-arm64/Carnet.app && release/mac-arm64/Carnet.app/Contents/MacOS/Carnet ;;
+            macOS)
+              app="$(dirname "$(dirname "$(dirname "${{ matrix.asar }}")")")"
+              codesign --verify --deep --strict "$app" 2>&1 || { echo "::error::invalid signature"; exit 1; }
+              "$app/Contents/MacOS/Carnet" ;;
             Linux) xvfb-run -a release/linux-unpacked/carnet --no-sandbox ;;
           esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
