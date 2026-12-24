@@ -1,11 +1,13 @@
-// Settings › « Icônes »: every icon of Carnet; a click replaces one with an SVG file of the user (app/customIcons.js).
+// Settings › « Icônes »: every icon of Carnet; a click replaces one with an SVG or PNG file of the user,
+// Shift + click saves the drawing now in use, Ctrl + click shows the file of the user in its folder (app/customIcons.js).
 // app/settingsView.js draws the page and calls refreshIconsPage() / iconsPageAction().
 import { bridge } from '../bridge.js';
 import { t, tp } from '../i18n.js';
 import { ICON_NAMES, iconOfSlot, slotKey } from '../ui/icons.js';
 import { confirmDialog, toast } from '../ui/dialogs.js';
 import { ic, escapeHtml, basename } from './util.js';
-import { customIconState, customIconLinks, iconsForFile, isSmallDrawing, linkIcons, unlinkAllIcons } from './customIcons.js';
+import { customIconState, customIconLinks, iconsForFile, isSmallDrawing, linkIcons, unlinkAllIcons, exportIcon } from './customIcons.js';
+import { pngToSvg } from './pngIcon.js';
 
 /** "newTab" → "New Tab" (the names are the same in every language). */
 const labelOf = (name) => name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
@@ -38,13 +40,14 @@ function tileHtml(name) {
 
 export function iconsPageHtml() {
   return `
-        <p class="set-desc ci-help">${escapeHtml(t("Chaque icône a deux dessins : 16 px pour les menus et les barres, 24 px pour les paramètres. Cliquez sur l'un d'eux pour le remplacer par un de vos fichiers SVG, ou déposez le fichier dessus. Carnet suit ce fichier : chaque fois que vous l'enregistrez, l'icône change partout, sans redémarrer."))}</p>
+        <p class="set-desc ci-help">${escapeHtml(t("Chaque icône a deux dessins : 16 px pour les menus et les barres, 24 px pour les paramètres. Cliquez sur l'un d'eux pour le remplacer par un de vos fichiers PNG ou SVG, ou déposez le fichier dessus. Carnet suit ce fichier : chaque fois que vous l'enregistrez, l'icône change partout, sans redémarrer."))}</p>
+        <p class="set-desc ci-help">${escapeHtml(t("Pour modifier une icône de Carnet, enregistrez-la d'abord avec Maj + clic, en PNG ou en SVG. Ctrl + clic montre dans l'Explorateur le fichier qui remplace une icône."))}</p>
         <p class="set-desc ci-help">${escapeHtml(t("Le blanc, le noir et le gris prennent la couleur du texte. Une partie dessinée dans une autre couleur prend la couleur d'accent dans les menus et les paramètres."))}</p>
         <div class="ci-bar">
           <input type="search" class="ci-filter" data-focus-id="icon-filter" value="${escapeHtml(filter)}" spellcheck="false"
             placeholder="${escapeHtml(t('Rechercher une icône'))}" aria-label="${escapeHtml(t('Rechercher une icône'))}" />
           <button type="button" class="te-btn" data-action="icons-add" data-focus-id="icons-add"
-            title="${escapeHtml(t("Chaque fichier remplace l'icône qui porte le même nom. Un dessin fait sur 16 px, ou rangé dans un dossier « 16 », va dans la version 16 px."))}">${escapeHtml(t('Ajouter plusieurs SVG…'))}</button>
+            title="${escapeHtml(t("Chaque fichier remplace l'icône qui porte le même nom. Un dessin fait sur 16 px, ou rangé dans un dossier « 16 », va dans la version 16 px."))}">${escapeHtml(t('Ajouter plusieurs fichiers…'))}</button>
           <button type="button" class="te-btn" data-action="icons-reset" data-focus-id="icons-reset">${escapeHtml(t('Tout réinitialiser'))}</button>
         </div>
         <div class="ci-grid">${NAMES.map(tileHtml).join('')}</div>
@@ -66,12 +69,13 @@ export function refreshIconsPage(view) {
       const path = links[slot];
       const status = (path && customIconState(slot)?.status) || 'ok';
       if (path) files.push(basename(path));
-      const error = status === 'ok' ? '' : status === 'missing' ? t('Fichier introuvable') : t('SVG illisible');
+      const error = status === 'ok' ? '' : status === 'missing' ? t('Fichier introuvable') : t('Fichier illisible');
       if (error) errors.push(`${slot === name ? 24 : 16} px – ${error}`);
       el.classList.toggle('ci-custom', !!path);
       el.classList.toggle('ci-error', status !== 'ok');
       const pick = el.querySelector('.ci-pick');
-      pick.title = [error, path || t('Remplacer cette icône…')].filter(Boolean).join('\n');
+      pick.title = [error, path || t('Remplacer cette icône…'), t('Maj + clic : enregistrer cette icône'), path && t("Ctrl + clic : montrer dans l'Explorateur")]
+        .filter(Boolean).join('\n');
       const reset = el.querySelector('.ci-reset');
       if (!path && reset === document.activeElement) pick.focus({ preventScroll: true });
       reset.hidden = !path;
@@ -95,12 +99,14 @@ export function setIconsFilter(view, value) {
   refreshIconsPage(view);
 }
 
-/** SVG files among `files` (File objects) → [{ path, small: made for 16 px }] */
-async function svgsOf(files) {
-  const found = [...files].map((file) => ({ file, path: bridge.getPathForFile(file) })).filter((f) => /\.svg$/i.test(f.path || ''));
+/** SVG and PNG files among `files` (File objects) → [{ path, small: made for 16 px }] */
+async function drawingsOf(files) {
+  const found = [...files].map((file) => ({ file, path: bridge.getPathForFile(file) })).filter((f) => /\.(svg|png)$/i.test(f.path || ''));
   return Promise.all(found.map(async ({ file, path }) => {
     let text = '';
-    try { text = await file.slice(0, 20000).text(); } catch { /* read later, by loadIcons */ }
+    try {
+      text = /\.png$/i.test(path) ? await pngToSvg(new Uint8Array(await file.arrayBuffer())) : await file.slice(0, 20000).text();
+    } catch { /* read later, by loadIcons */ }
     return { path, small: isSmallDrawing(path, text) };
   }));
 }
@@ -109,20 +115,20 @@ function pickFiles(multiple) {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.svg';
+    input.accept = '.svg,.png';
     input.multiple = multiple;
-    input.addEventListener('change', () => resolve(svgsOf(input.files)));
+    input.addEventListener('change', () => resolve(drawingsOf(input.files)));
     input.addEventListener('cancel', () => resolve(null));
     input.click();
   });
 }
 
-const notSvg = () => toast(t('Choisissez un fichier SVG.'), { kind: 'error' });
+const wrongFile = () => toast(t('Choisissez un fichier PNG ou SVG.'), { kind: 'error' });
 
-function linkByName(svgs) {
+function linkByName(drawings) {
   const links = {};
   const unknown = [];
-  const found = svgs.map((f) => ({ ...f, ...iconsForFile(f.path) }));
+  const found = drawings.map((f) => ({ ...f, ...iconsForFile(f.path) }));
   // The files bearing the very name of an icon come last: they win over the ones that only resemble it.
   for (const f of [...found.filter((x) => !x.exact), ...found.filter((x) => x.exact)]) {
     if (f.names.length) f.names.forEach((n) => { links[slotKey(n, f.small)] = f.path; });
@@ -139,22 +145,57 @@ function linkByName(svgs) {
   toast(parts.join(' '), { kind: count ? 'info' : 'error', timeout: unknown.length ? 9000 : 3500 });
 }
 
-export async function iconsPageAction(action, el) {
+/** Saves the drawing now used for a slot; the file can then replace it, to see each change made to it. */
+async function saveSlot(slot, show) {
+  const small = slot !== iconOfSlot(slot);
+  const links = customIconLinks();
+  const near = links[slot] || Object.values(links)[0] || '';
+  const source = customIconState(slot)?.status === 'ok' ? links[slot] : ''; // the file of the user, copied as it is
+  let res;
+  try {
+    res = await bridge.saveIcon({
+      name: `${labelOf(iconOfSlot(slot))} ${small ? 16 : 24}`,
+      folder: near.replace(/[\\/][^\\/]*$/, ''),
+      source,
+      ...await exportIcon(slot),
+    });
+  } catch (err) { res = { error: err.message }; }
+  if (res?.error) { toast(t("Impossible d'enregistrer l'icône : {error}", { error: res.error }), { kind: 'error' }); return; }
+  if (!res?.path) return;
+  if (show) showFile(res.path);
+  const linked = links[slot] === res.path;
+  toast(t('Icône enregistrée : {name}', { name: basename(res.path) }), {
+    kind: 'success',
+    timeout: 12000,
+    action: linked ? undefined : { label: t('Utiliser ce fichier'), run: () => linkIcons({ [slot]: res.path }) },
+  });
+}
+
+async function showFile(path) {
+  const res = await bridge.showInFolder(path);
+  if (res && !res.ok) toast(res.error, { kind: 'error' });
+}
+
+export async function iconsPageAction(action, el, e) {
   const slot = el.closest('.ci-slot')?.dataset.slot;
-  if (action === 'icon-pick') {
-    const svgs = await pickFiles(false);
-    if (svgs?.length) linkIcons({ [slot]: svgs[0].path });
-    else if (svgs) notSvg();
+  if (action === 'icon-pick' && (e?.shiftKey || e?.ctrlKey || e?.metaKey)) {
+    const path = customIconLinks()[slot];
+    if (e.shiftKey || !path) saveSlot(slot, !e.shiftKey); // (an icon of Carnet has no file to show yet)
+    else showFile(path);
+  } else if (action === 'icon-pick') {
+    const drawings = await pickFiles(false);
+    if (drawings?.length) linkIcons({ [slot]: drawings[0].path });
+    else if (drawings) wrongFile();
   } else if (action === 'icon-reset') {
     linkIcons({ [slot]: null });
   } else if (action === 'icons-add') {
-    const svgs = await pickFiles(true);
-    if (svgs?.length) linkByName(svgs);
-    else if (svgs) notSvg();
+    const drawings = await pickFiles(true);
+    if (drawings?.length) linkByName(drawings);
+    else if (drawings) wrongFile();
   } else if (action === 'icons-reset') {
     const answer = await confirmDialog({
       title: t("Remettre toutes les icônes d'origine ?"),
-      message: t('Vos fichiers SVG ne sont pas supprimés, mais Carnet ne les utilisera plus.'),
+      message: t('Vos fichiers ne sont pas supprimés, mais Carnet ne les utilisera plus.'),
       confirmText: t('Réinitialiser'),
     });
     if (answer === 'confirm') unlinkAllIcons();
@@ -165,8 +206,8 @@ export async function iconsPageAction(action, el) {
 export async function iconsPageDrop(e) {
   const slot = e.target.closest?.('.ci-slot')?.dataset.slot;
   const name = e.target.closest?.('.ci-tile')?.dataset.icon;
-  const svgs = await svgsOf(e.dataTransfer?.files || []);
-  if (!svgs.length) notSvg();
-  else if (name && svgs.length === 1) linkIcons({ [slot || slotKey(name, svgs[0].small)]: svgs[0].path });
-  else linkByName(svgs);
+  const drawings = await drawingsOf(e.dataTransfer?.files || []);
+  if (!drawings.length) wrongFile();
+  else if (name && drawings.length === 1) linkIcons({ [slot || slotKey(name, drawings[0].small)]: drawings[0].path });
+  else linkByName(drawings);
 }

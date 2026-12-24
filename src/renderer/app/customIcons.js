@@ -1,13 +1,15 @@
-// The user's own icons: the setting `customIcons` links an icon name (ui/icons.js) to an SVG file. The file is
+// The user's own icons: the setting `customIcons` links an icon name (ui/icons.js) to an SVG or PNG file. The file is
 // read again whenever it is saved (src/main/icons.js watches it) and every icon on screen is redrawn in place.
 //
+// A PNG is first turned into an SVG with one square per pixel (pngIcon.js).
 // An SVG is never inserted as it is: svgToIcon() rebuilds it from the few drawing elements below, with the
 // colors each shape really has (attributes, style="", <style> classes). White, black and grey follow the text
 // color, like the icons of Carnet; any other color becomes the accent color in menus and in the settings.
 import { bridge } from '../bridge.js';
-import { ICON_NAMES, setCustomIcons, splitSubpaths, ID_SLOT, iconOfSlot, slotKey } from '../ui/icons.js';
+import { ICON_NAMES, drawingOfSlot, setCustomIcons, splitSubpaths, ID_SLOT, iconOfSlot, slotKey } from '../ui/icons.js';
 import { getSettings, setSetting, onSettingsChange } from './settings.js';
 import { basename } from './util.js';
+import { pngToSvg } from './pngIcon.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const GEOMETRY = {
@@ -310,6 +312,12 @@ async function reload() {
   try { files = await bridge.loadIcons?.(paths) || []; } catch (err) { console.warn('icons not loaded', err); }
   if (mine !== turn) return;
   const read = new Map(paths.map((p, i) => [p, files[i] || { error: 'missing' }]));
+  for (const [path, file] of read) {
+    if (!file.png) continue;
+    file.svg = await convertPng(path, file.png); // one at a time: a decoded picture takes memory
+    if (mine !== turn) return;
+  }
+  for (const path of converted.keys()) if (!read.has(path)) converted.delete(path);
   const nextStates = new Map();
   const nextShown = new Map();
   for (const [name, path] of links) {
@@ -342,10 +350,48 @@ export function linkIcons(links) {
 
 export function unlinkAllIcons() { setSetting('customIcons', {}); }
 
+const converted = new Map(); // path of a PNG → { bytes, svg }: only the file that changed is converted again
+
+async function convertPng(path, bytes) {
+  const known = converted.get(path);
+  if (known && known.bytes.length === bytes.length && known.bytes.every((v, i) => v === bytes[i])) return known.svg;
+  let svg;
+  try { svg = await pngToSvg(bytes); } catch (err) { console.warn('icon', path, err); }
+  converted.set(path, { bytes, svg });
+  return svg;
+}
+
+// ---- taking an icon out of Carnet ---------------------------------------------------------------------
+
+/** The drawing of a slot as a file of its own: { svg, png }, white with the accent part in red, on a transparent background. */
+export async function exportIcon(slot) {
+  const size = slot.endsWith('@16') ? 16 : 24;
+  const { viewBox, body } = drawingOfSlot(slot);
+  const doc = new DOMParser().parseFromString(`<svg xmlns="${NS}" width="${size}" height="${size}" viewBox="${viewBox}" fill="#fff">${body}</svg>`, 'image/svg+xml');
+  doc.querySelectorAll('.ico-mono').forEach((el) => el.remove()); // the version in one color
+  for (const el of doc.querySelectorAll('*')) {
+    if (el.getAttribute('stroke') === 'currentColor') el.setAttribute('stroke', el.classList.contains('ico-accent-stroke') ? '#f00' : '#fff');
+    if (el.classList.contains('ico-accent')) el.setAttribute('fill', '#f00');
+    if (el.classList.contains('ico-duo')) el.removeAttribute('display');
+    if (el.classList.contains('ico-bar')) el.removeAttribute('style');
+    el.removeAttribute('class');
+  }
+  const svg = `${new XMLSerializer().serializeToString(doc)}\n`;
+  const img = new Image();
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  canvas.getContext('2d').drawImage(img, 0, 0, size, size);
+  const blob = await new Promise((resolve) => { canvas.toBlob(resolve, 'image/png'); });
+  return { svg, png: new Uint8Array(await blob.arrayBuffer()) };
+}
+
 // ---- finding an icon from a file name ---------------------------------------------------------------
 
 /** "newTab" / "Tab New.svg" / "tab-new" → "new tab": the words, in alphabetical order. */
-const words = (s) => String(s).replace(/\.svg$/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([a-z])(\d)/gi, '$1 $2').toLowerCase()
+const words = (s) => String(s).replace(/\.(svg|png)$/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([a-z])(\d)/gi, '$1 $2').toLowerCase()
   .split(/[^a-z0-9]+/).filter(Boolean).sort().join(' ');
 
 const ALIASES = {
@@ -376,7 +422,7 @@ export function isSmallDrawing(path, text) {
   const width = size?.[2] ? size[1] * PX[size[2].toLowerCase()] : Number(box ? box[1] : size?.[1]);
   return width > 0 && width < 20;
 }
-const SIZE_SUFFIX = /[ _@(-]*(16|24)(?:x\1)?(?: ?px)?\)?\.svg$/i;
+const SIZE_SUFFIX = /[ _@(-]*(16|24)(?:x\1)?(?: ?px)?\)?\.(?:svg|png)$/i;
 
 /** Icons a file is meant for, from its name: { names ([] when none is recognised), exact: it is the very name of the icon }. */
 export function iconsForFile(path) {

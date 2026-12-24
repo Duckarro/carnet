@@ -114,6 +114,7 @@ function createMockBridge() {
     async addToDictionary() { return false; },
     // Icon files of the preview: window.__carnetIcons = { path: svg text }.
     async loadIcons(paths) { return paths.map((p) => (window.__carnetIcons?.[p] ? { svg: window.__carnetIcons[p] } : { error: 'missing' })); },
+    async saveIcon() { return { canceled: true }; },
     onIconsChanged(cb) { window.__carnetIconsChanged = cb; return () => {}; },
     async updateGet() { return { status: 'unsupported' }; },
     async updateNotes() { return window.__carnetNotes || []; },

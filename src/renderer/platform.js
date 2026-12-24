@@ -13,6 +13,10 @@ const FILES_EN = IS_MAC ? 'Finder' : 'the file manager';
 const TEXTS = {
   "Ouvrir dans l'Explorateur": [`Afficher dans ${FILES_FR}`, `Show in ${FILES_EN}`],
   "Impossible d'afficher « {name} » dans l'Explorateur.": [`Impossible d'afficher « {name} » dans ${FILES_FR}.`, `Could not show “{name}” in ${FILES_EN}.`],
+  "Ctrl + clic : montrer dans l'Explorateur": [`${IS_MAC ? '⌘' : 'Ctrl'} + clic : montrer dans ${FILES_FR}`, `${IS_MAC ? '⌘' : 'Ctrl'} + click: show in ${FILES_EN}`],
+  "Pour modifier une icône de Carnet, enregistrez-la d'abord avec Maj + clic, en PNG ou en SVG. Ctrl + clic montre dans l'Explorateur le fichier qui remplace une icône.": [
+    `Pour modifier une icône de Carnet, enregistrez-la d'abord avec Maj + clic, en PNG ou en SVG. ${IS_MAC ? '⌘' : 'Ctrl'} + clic montre dans ${FILES_FR} le fichier qui remplace une icône.`,
+    `To edit an icon of Carnet, save it first with Shift + click, as PNG or SVG. ${IS_MAC ? '⌘' : 'Ctrl'} + click shows in ${FILES_EN} the file that replaces an icon.`],
   "Impossible d'ouvrir l'Explorateur : {error}": [`Impossible d'ouvrir ${FILES_FR} : {error}`, `Could not open ${FILES_EN}: {error}`],
   "Ce lien pointe vers l'ordinateur distant « {host} ». En y accédant, Windows peut lui transmettre automatiquement vos informations de connexion.": [
     "Ce lien pointe vers l'ordinateur distant « {host} ». En y accédant, votre ordinateur peut lui transmettre vos informations de connexion.",

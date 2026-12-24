@@ -150,7 +150,7 @@ function pageHtml() {
             <span class="set-icon">${ic('edit', 24)}</span>
             <span class="set-text">
               <span class="set-title">${escapeHtml(t('Icônes'))}</span>
-              <span class="set-desc">${escapeHtml(t('Remplacez les icônes de Carnet par vos propres fichiers SVG.'))}</span>
+              <span class="set-desc">${escapeHtml(t('Remplacez les icônes de Carnet par vos propres dessins, en PNG ou en SVG.'))}</span>
             </span>
             <span class="set-value set-nav-value set-icons-count"></span>
             <span class="set-chevron">${ic('chevronRight', 16)}</span>
@@ -531,7 +531,7 @@ export function createSettingsView(appEl) {
       else if (a === 'pick-token') pickToken(action);
       else if (a === 'reset-token') resetToken(action);
       else if (a === 'reset-all') resetAll();
-      else if (a.startsWith('icon')) iconsPageAction(a, action);
+      else if (a.startsWith('icon')) iconsPageAction(a, action, e);
       return;
     }
     const seg = e.target.closest('[data-edit-theme]');

@@ -757,7 +757,7 @@ function registerIpc() {
     }
   };
   spell.register({ ipcMain, winOf });
-  icons.register({ ipcMain, broadcast, active: () => [...windows].some((w) => !w.isDestroyed() && !w.isMinimized()) });
+  icons.register({ ipcMain, winOf, broadcast, active: () => [...windows].some((w) => !w.isDestroyed() && !w.isMinimized()) });
   updater.register({
     app,
     ipcMain,

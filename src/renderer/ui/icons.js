@@ -443,7 +443,7 @@ const ACCENTS = {
   alignRight: { sub: [0] },
   alignCenter: { clip: [['r', 11, 0, 2, 24]] }, // the center axis
   // Settings page
-  theme: { sub: [0, 1, 3] }, // the roller's handle
+  theme: { clip: [['r', 70, -890, 153, 850], ['r', 70, -660, 820, 640]] }, // the roller's handle
   font: null,
   wordWrap: { sub: [0] }, // the wrapping arrow
   spellcheck: { sub: [5] }, // the check mark
@@ -610,6 +610,12 @@ const bodyOf = (name, size) => {
 };
 // Clip / mask ids must be unique in the document: one fresh prefix per drawing.
 const withIds = (markup) => (markup.includes(ID_SLOT) ? markup.split(ID_SLOT).join(`cico${++idCounter}`) : markup);
+
+/** The drawing now used for a slot ("save", "save@16"): { viewBox, body }, with the classes explained above. */
+export function drawingOfSlot(key) {
+  const { viewBox, body } = bodyOf(iconOfSlot(key), key.endsWith('@16') ? 16 : 24);
+  return { viewBox, body: withIds(body) };
+}
 
 /** Replaces the user's icons and redraws the ones on screen whose drawing changed. */
 export function setCustomIcons(next) {
