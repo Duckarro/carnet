@@ -17,8 +17,11 @@ import {
 } from './theme.js';
 import { pickColor } from '../ui/colorPicker.js';
 import { confirmDialog, isDialogOpen } from '../ui/dialogs.js';
-import { t, getLocale, onLanguageChange, LANGUAGES, normalizeLanguage } from '../i18n.js';
+import { t, tp, getLocale, onLanguageChange, LANGUAGES, normalizeLanguage } from '../i18n.js';
 import { IS_POSIX } from '../platform.js';
+import { iconsPageHtml, refreshIconsPage, iconsPageAction, iconsPageDrop, setIconsFilter } from './iconsPage.js';
+import { customIconLinks, onCustomIcons } from './customIcons.js';
+import { iconOfSlot } from '../ui/icons.js';
 
 const FALLBACK_FONTS = IS_POSIX ? [
   'system-ui', 'Helvetica Neue', 'Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Menlo', 'DejaVu Sans', 'DejaVu Sans Mono', 'Courier New',
@@ -139,6 +142,17 @@ function pageHtml() {
               <span class="set-desc">${escapeHtml(t("Couleur d'accent et couleurs détaillées : fenêtre, texte, liens, code, surlignages…"))}</span>
             </span>
             <span class="set-value set-nav-value"><span class="te-swatch te-swatch-small set-accent-swatch" aria-hidden="true"></span><span class="set-accent-name"></span></span>
+            <span class="set-chevron">${ic('chevronRight', 16)}</span>
+          </button>
+        </div>
+        <div class="set-card">
+          <button type="button" class="set-row set-nav" data-nav="icons" data-focus-id="nav-icons">
+            <span class="set-icon">${ic('edit', 24)}</span>
+            <span class="set-text">
+              <span class="set-title">${escapeHtml(t('Icônes'))}</span>
+              <span class="set-desc">${escapeHtml(t('Remplacez les icônes de Carnet par vos propres fichiers SVG.'))}</span>
+            </span>
+            <span class="set-value set-nav-value set-icons-count"></span>
             <span class="set-chevron">${ic('chevronRight', 16)}</span>
           </button>
         </div>
@@ -303,21 +317,26 @@ function colorRowHtml(tk) {
     </div>`;
 }
 
-function themePageHtml() {
-  const groups = THEME_TOKEN_GROUPS.map((g) => `
-        <h3 class="set-subsection">${escapeHtml(t(g.label))}</h3>
-        <div class="set-card te-color-list">
-          ${THEME_TOKENS.filter((tk) => tk.group === g.id).map(colorRowHtml).join('')}
-        </div>`).join('');
+/** Header of a sub-page: back arrow and « Paramètres › Title ». */
+function subPageHeader(title) {
   return `
     <header class="settings-header">
       <button type="button" class="settings-back" aria-label="${escapeHtml(t('Retour aux paramètres'))}" title="${escapeHtml(t('Retour (Échap)'))}">${ic('back', 16)}</button>
       <h1 class="settings-crumbs">
         <button type="button" class="settings-crumb" data-focus-id="crumb">${escapeHtml(t('Paramètres'))}</button>
         <span class="settings-crumb-sep" aria-hidden="true">${ic('chevronRight', 16)}</span>
-        <span class="settings-crumb-current" aria-current="page">${escapeHtml(t('Personnaliser le thème'))}</span>
+        <span class="settings-crumb-current" aria-current="page">${escapeHtml(title)}</span>
       </h1>
-    </header>
+    </header>`;
+}
+
+function themePageHtml() {
+  const groups = THEME_TOKEN_GROUPS.map((g) => `
+        <h3 class="set-subsection">${escapeHtml(t(g.label))}</h3>
+        <div class="set-card te-color-list">
+          ${THEME_TOKENS.filter((tk) => tk.group === g.id).map(colorRowHtml).join('')}
+        </div>`).join('');
+  return `${subPageHeader(t('Personnaliser le thème'))}
     <div class="settings-scroll">
       <div class="settings-content te-page">
         ${sampleHtml()}
@@ -382,13 +401,14 @@ export function createSettingsView(appEl) {
   const $ = (s) => view.querySelector(s);
   let familyList = null; // sorted font families once loaded
   let lastFocus = null;
-  let page = 'main';     // 'main' | 'theme'
+  let page = 'main';     // 'main' | 'theme' | 'icons'
   let editTheme = null;  // theme whose detailed colors are edited ('light' | 'dark')
   let mainScroll = 0;    // scroll position of the main page while the sub-page is shown
 
   function render() {
-    view.setAttribute('aria-label', page === 'theme' ? t('Personnaliser le thème') : t('Paramètres'));
-    view.innerHTML = page === 'theme' ? themePageHtml() : pageHtml();
+    view.setAttribute('aria-label', page === 'theme' ? t('Personnaliser le thème') : page === 'icons' ? t('Icônes') : t('Paramètres'));
+    view.innerHTML = page === 'theme' ? themePageHtml() : page === 'icons'
+      ? `${subPageHeader(t('Icônes'))}<div class="settings-scroll"><div class="settings-content">${iconsPageHtml()}</div></div>` : pageHtml();
   }
 
   // ---- expanders ------------------------------------------------------------------------------
@@ -441,7 +461,7 @@ export function createSettingsView(appEl) {
     target?.scrollIntoView({ block: 'nearest' });
   }
   const openThemeEditor = () => { editTheme = currentThemeName(); showPage('theme'); };
-  const backToMain = () => showPage('main', { focus: '[data-focus-id="nav-theme-editor"]' });
+  const backToMain = () => showPage('main', { focus: `[data-focus-id="nav-${page === 'icons' ? 'icons' : 'theme-editor'}"]` });
 
   // ---- theme editor actions -------------------------------------------------------------------
   async function pickAccent(anchor) {
@@ -498,9 +518,10 @@ export function createSettingsView(appEl) {
 
   // ---- events (delegated: they survive the re-render of a language change) --------------------
   view.addEventListener('click', (e) => {
-    if (e.target.closest('.settings-back')) { if (page === 'theme') backToMain(); else close(); return; }
+    if (e.target.closest('.settings-back')) { if (page !== 'main') backToMain(); else close(); return; }
     if (e.target.closest('.settings-crumb')) { backToMain(); return; }
     if (e.target.closest('[data-nav="theme-editor"]')) { openThemeEditor(); return; }
+    if (e.target.closest('[data-nav="icons"]')) { showPage('icons'); return; }
     const action = e.target.closest('[data-action]');
     if (action) {
       const a = action.dataset.action;
@@ -510,6 +531,7 @@ export function createSettingsView(appEl) {
       else if (a === 'pick-token') pickToken(action);
       else if (a === 'reset-token') resetToken(action);
       else if (a === 'reset-all') resetAll();
+      else if (a.startsWith('icon')) iconsPageAction(a, action);
       return;
     }
     const seg = e.target.closest('[data-edit-theme]');
@@ -525,6 +547,14 @@ export function createSettingsView(appEl) {
       const key = toggle.dataset.key;
       setSetting(key, !getSettings()[key]);
     }
+  });
+
+  view.addEventListener('input', (e) => { if (e.target.matches('.ci-filter')) setIconsFilter(view, e.target.value); });
+  // Files dropped here are icons, not documents to open (app.js opens what is dropped anywhere else).
+  view.addEventListener('drop', (e) => {
+    if (page !== 'icons' || !e.dataTransfer?.types.includes('Files')) return;
+    e.preventDefault();
+    iconsPageDrop(e);
   });
 
   view.addEventListener('change', (e) => {
@@ -560,6 +590,8 @@ export function createSettingsView(appEl) {
       i.closest('.theme-card').classList.toggle('selected', i.checked);
     });
     $('.set-theme-value').textContent = themeLabel(s.theme);
+    const icons = new Set(Object.keys(customIconLinks()).map(iconOfSlot)).size;
+    $('.set-icons-count').textContent = icons ? tp(icons, '{n} remplacée', '{n} remplacées') : '';
     const sw = $('.set-accent-swatch');
     if (sw) sw.style.setProperty('--sw', currentAccentPalette(currentThemeName(), s).accent);
     const an = $('.set-accent-name');
@@ -671,15 +703,17 @@ export function createSettingsView(appEl) {
 
   function sync() {
     if (page === 'theme') refreshThemePage();
+    else if (page === 'icons') refreshIconsPage(view);
     else syncMain();
   }
   onSettingsChange(sync);
+  onCustomIcons(sync);
   // Windows accent / light-dark switch: swatches and the default colors change.
   onThemeApplied(() => { if (!view.hidden || state.settingsOpen) sync(); });
 
   /** Fills the controls of a freshly rendered page. */
   function populate() {
-    if (page === 'theme') { refreshThemePage(); return; }
+    if (page !== 'main') { sync(); return; }
     fillFamilies(familyList || FALLBACK_FONTS);
     fillSizes();
     syncMain();
@@ -717,7 +751,7 @@ export function createSettingsView(appEl) {
     if (!familyList) {
       loadFontFamilies().then((list) => { familyList = list; if (page === 'main') { fillFamilies(list); syncMain(); } });
     }
-    if (page === 'main') { fillSizes(); syncMain(); } else refreshThemePage();
+    if (page === 'main') { fillSizes(); syncMain(); } else sync();
     if (!wasOpen) {
       lastFocus = document.activeElement;
       state.settingsOpen = true;
@@ -757,21 +791,21 @@ export function createSettingsView(appEl) {
       setEditTheme(next, true);
       return;
     }
-    const back = () => { if (page === 'theme') backToMain(); else close(); };
+    const back = () => { if (page !== 'main') backToMain(); else close(); };
     if (e.key === 'Escape' && !e.defaultPrevented && e.target.tagName !== 'SELECT') { e.preventDefault(); back(); }
     if (e.key === 'BrowserBack' || (e.altKey && e.key === 'ArrowLeft')) { e.preventDefault(); back(); }
   });
   // Échap on the sub-page goes back to the main page. Window capture listener registered before the app's
   // shortcut handler (which closes the whole settings page on Échap); flyouts and dialogs keep their own Échap.
   window.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || page !== 'theme' || !state.settingsOpen || e.defaultPrevented || e.isComposing) return;
+    if (e.key !== 'Escape' || page === 'main' || !state.settingsOpen || e.defaultPrevented || e.isComposing) return;
     if (document.querySelector('.cp-flyout, .ctx-menu') || isDialogOpen()) return;
     if (e.target !== document.body && !view.contains(e.target)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     backToMain();
   }, true);
-  view.addEventListener('mouseup', (e) => { if (e.button === 3) { if (page === 'theme') backToMain(); else close(); } });
+  view.addEventListener('mouseup', (e) => { if (e.button === 3) { if (page !== 'main') backToMain(); else close(); } });
 
   return { open, close, isOpen: () => state.settingsOpen, element: view };
 }

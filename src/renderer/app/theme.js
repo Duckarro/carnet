@@ -129,7 +129,6 @@ export function accentPalette(base, dark, opts) {
       link: sh.light3,
       onAccent: '#000000',
       icon: sh.light2,
-      iconInset: sh.dark1,
     };
   }
   return {
@@ -140,7 +139,6 @@ export function accentPalette(base, dark, opts) {
     link: sh.dark1,
     onAccent: '#ffffff',
     icon: sh.dark1,
-    iconInset: sh.light2,
   };
 }
 
@@ -237,7 +235,6 @@ export function themeVarsFor(themeName, s = getSettings()) {
     '--text-on-accent': pal.onAccent,
     '--link': pal.link,
     '--icon-accent': pal.icon,
-    '--icon-accent-inset': pal.iconInset,
   };
   for (const [id, hex] of Object.entries(getThemeOverrides(themeName, s))) {
     for (const v of TOKEN_BY_ID.get(id).vars) vars[v] = hex;

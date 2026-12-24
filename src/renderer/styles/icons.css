@@ -8,19 +8,17 @@
    main glyph in the text color, one detail in the app accent (--icon-accent). base.css defaults it to Carnet's
    blue (#0067c0 light / #4cc2ff dark); app/theme.js rewrites it from the accent chosen in Paramètres ›
    Personnaliser le thème (Carnet / Windows / custom), so the icons follow the accent. */
-:is(.ctx-menu, .tb-menu, .set-icon) .icon-duo .ico-mono { display: none; }
-:is(.ctx-menu, .tb-menu, .set-icon) .icon-duo .ico-duo { display: inline; }
-:is(.ctx-menu, .tb-menu, .set-icon) .ico-accent { fill: var(--icon-accent); }
-/* Marks inside a solid glyph (the plus of a filled square, the exclamation of the warning diamond…): the other
-   theme's shade of the accent, which contrasts with the glyph body (dark on white, light on near-black). */
-:is(.ctx-menu, .tb-menu, .set-icon) .ico-accent.ico-inset { fill: var(--icon-accent-inset); }
+:is(.ctx-menu, .tb-menu, .set-icon, .ci-small) .icon-duo .ico-mono { display: none; }
+:is(.ctx-menu, .tb-menu, .set-icon, .ci-small) .icon-duo .ico-duo { display: inline; }
+:is(.ctx-menu, .tb-menu, .set-icon, .ci-small) .ico-accent { fill: var(--icon-accent); }
+:is(.ctx-menu, .tb-menu, .set-icon, .ci-small) .ico-accent-stroke { stroke: var(--icon-accent); } /* outlines of the user's own icons */
 
 /* Disabled and destructive (red) items: the whole icon follows the item's text color, drawn from the
    original single-tone glyph (no accent, no seam between the two parts). */
 :is(.ctx-item:disabled, .ctx-item.danger, .tb-menu-item:disabled) .icon-duo .ico-mono { display: inline; }
 :is(.ctx-item:disabled, .ctx-item.danger, .tb-menu-item:disabled) .icon-duo .ico-duo { display: none; }
-:is(.ctx-item:disabled, .ctx-item.danger, .tb-menu-item:disabled) .ico-accent,
-:is(.ctx-item:disabled, .ctx-item.danger, .tb-menu-item:disabled) .ico-accent.ico-inset { fill: currentColor; }
+:is(.ctx-item:disabled, .ctx-item.danger, .tb-menu-item:disabled) .ico-accent { fill: currentColor; }
+:is(.ctx-item:disabled, .ctx-item.danger, .tb-menu-item:disabled) .ico-accent-stroke { stroke: currentColor; }
 
 /* Checked context-menu item that has its own icon (ui/contextMenu.js: row .ctx-on, slot .ctx-icon-on): like a
    Windows 11 toggle button, the icon sits in a small accent-tinted "pressed" square drawn around its 16 px slot
@@ -45,6 +43,7 @@
 @media (forced-colors: active) {
   .icon-duo .ico-mono { display: inline !important; }
   .icon-duo .ico-duo { display: none !important; }
-  :is(.ctx-menu, .tb-menu, .set-icon) .ico-accent { fill: currentColor !important; }
+  :is(.ctx-menu, .tb-menu, .set-icon, .ci-small) .ico-accent { fill: currentColor !important; }
+  :is(.ctx-menu, .tb-menu, .set-icon, .ci-small) .ico-accent-stroke { stroke: currentColor !important; }
   .ctx-item .ctx-icon-on::before { background: transparent; box-shadow: inset 0 0 0 1px Highlight; forced-color-adjust: none; }
 }

@@ -13,6 +13,7 @@ const files = require('./files');
 const paths = require('./paths');
 const linkmeta = require('./linkmeta');
 const i18n = require('./i18n');
+const icons = require('./icons');
 const spell = require('./spell');
 const updater = require('./updater');
 
@@ -749,18 +750,20 @@ function registerIpc() {
     if (typeof lang === 'string' && lang.length <= 16) i18n.setLanguage(lang);
   });
 
+  const broadcast = (channel, payload) => {
+    for (const w of windows) {
+      if (w.isDestroyed()) continue;
+      try { w.webContents.send(channel, payload); } catch { /* window going away */ }
+    }
+  };
   spell.register({ ipcMain, winOf });
+  icons.register({ ipcMain, broadcast, active: () => [...windows].some((w) => !w.isDestroyed() && !w.isMinimized()) });
   updater.register({
     app,
     ipcMain,
     winOf,
     disabled: SMOKE_TEST,
-    broadcast: (channel, payload) => {
-      for (const w of windows) {
-        if (w.isDestroyed()) continue;
-        try { w.webContents.send(channel, payload); } catch { /* window going away */ }
-      }
-    },
+    broadcast,
     autoCheck: () => readSettingsSync().autoUpdateCheck !== false,
   });
 }

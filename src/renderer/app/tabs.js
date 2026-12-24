@@ -13,7 +13,7 @@ const DRAG_THRESHOLD = 5;
 export function createTabStrip(container) {
   container.innerHTML = `
     <div class="tabs-scroll" role="tablist"></div>
-    <button class="tab-add" type="button">${ic('add', 18)}</button>`;
+    <button class="tab-add" type="button">${ic('add', 16)}</button>`;
   const list = container.querySelector('.tabs-scroll');
   const addBtn = container.querySelector('.tab-add');
   const els = new Map();

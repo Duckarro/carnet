@@ -52,7 +52,7 @@ const DEFAULT_CUSTOM_HIGHLIGHT = '#ff9f40';
 const isCustomColor = (c) => /^#[0-9a-f]{6}$/i.test(String(c ?? ''));
 
 /** Icon sizes per surface (Material Symbols, same style everywhere). */
-const TB_ICON = 18;   // toolbar buttons
+const TB_ICON = 16;   // toolbar buttons
 const MENU_ICON = 16; // menus / flyouts
 
 /** 'Mod-Shift-x' → 'Ctrl+Maj+X' (French Windows notation); '' for anything unusable. */

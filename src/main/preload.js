@@ -66,6 +66,9 @@ contextBridge.exposeInMainWorld('carnet', {
   spellCheck: (lang, words) => invoke('spell:check', String(lang ?? ''), Array.isArray(words) ? words.map(String) : []),
   spellSuggest: (lang, word) => invoke('spell:suggest', String(lang ?? ''), String(word ?? '')),
   addToDictionary: (word) => invoke('spell:addWord', String(word ?? '')),
+  // The user's own icons (src/main/icons.js): paths → [{ svg } | { error }].
+  loadIcons: (paths) => invoke('icons:load', Array.isArray(paths) ? paths.map(String) : []),
+  onIconsChanged: (cb) => on('icons:changed', () => cb()),
   // Updates (src/main/updater.js): state { status, version?, percent? }.
   updateGet: () => invoke('update:get'),
   updateNotes: () => invoke('update:notes'), // [{ version, html }] of the versions not installed yet

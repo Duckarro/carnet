@@ -6,6 +6,10 @@
   They are still saved as `.md`, and only the parts you change are rewritten. The status bar switches between the
   formatted view and the Markdown source, and a setting opens them as text by default.
 - Search also finds the text shown on links, and the document outline shows it. The outline lists all six heading levels.
+- Every icon now has a version drawn for small sizes, so the icons of the menus and the toolbar are no longer blurry.
+  Several icons have a new look.
+- New "Icons" page in the settings: replace the small or the large version of any icon with your own SVG file. Carnet
+  follows the file, so the icon changes everywhere each time you save it.
 - New, simpler application icon that stays sharp in the taskbar. The icons of `.carnet` and text files match it.
 - Code blocks: typing a quote, a backtick or an opening bracket over selected text now puts the pair around it instead
   of replacing it, like in VS Code.

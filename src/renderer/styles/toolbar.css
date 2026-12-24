@@ -1,5 +1,5 @@
 /* Formatting toolbar — Windows 11 Notepad / Fluent subtle buttons. Theme variables only.
-   Labeled dropdowns (icon + label + chevron), 32px high, 13px labels, Material Symbols 18px. */
+   Labeled dropdowns (icon + label + chevron), 32px high, 13px labels, 16px icons. */
 
 #toolbar.tb,
 .tb {
@@ -117,13 +117,13 @@
 .tb-split:hover:not(:has(:disabled)) { box-shadow: inset 0 0 0 1px var(--border); }
 .tb-btn.tb-split-main { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
 .tb-btn.tb-split-chevron { width: 20px; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; color: var(--text-secondary); }
-/* The highlighter icon's viewBox is 640 units wide: stroke widths are in those units (16 ≈ 0.45px at 18px). */
+/* The highlighter's bar shows the last highlight color (its stroke width is set on the drawing itself). */
 .tb-split .ico-bar {
   fill: var(--tb-hl, var(--highlight-yellow));
   stroke: var(--border-strong);
-  stroke-width: 16;
 }
-.tb-btn:disabled .ico-bar { opacity: 0.5; }
+.tb-split .ico-bar-stroke { stroke: var(--tb-hl, var(--highlight-yellow)); }
+.tb-btn:disabled :is(.ico-bar, .ico-bar-stroke) { opacity: 0.5; }
 
 /* ---- Flyouts (dropdown menus, palette) — same look as base.css .ctx-menu ------------------------ */
 .tb-flyout {

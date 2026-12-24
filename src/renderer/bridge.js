@@ -112,6 +112,9 @@ function createMockBridge() {
     async spellCheck(_lang, words) { return words.filter((w) => w.includes('zz')); },
     async spellSuggest(_lang, word) { return [word.replace(/zz/g, 'z'), word.replace(/zz/g, '')]; },
     async addToDictionary() { return false; },
+    // Icon files of the preview: window.__carnetIcons = { path: svg text }.
+    async loadIcons(paths) { return paths.map((p) => (window.__carnetIcons?.[p] ? { svg: window.__carnetIcons[p] } : { error: 'missing' })); },
+    onIconsChanged(cb) { window.__carnetIconsChanged = cb; return () => {}; },
     async updateGet() { return { status: 'unsupported' }; },
     async updateNotes() { return window.__carnetNotes || []; },
     onUpdateState(cb) { listeners.update = cb; window.__carnetUpdate = cb; return () => {}; },

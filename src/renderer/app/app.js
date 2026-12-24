@@ -13,6 +13,7 @@ import { createTabStrip } from './tabs.js';
 import { createMenuBar, installEditorContextMenu } from './menus.js';
 import { createStatusBar } from './statusbar.js';
 import { createSettingsView } from './settingsView.js';
+import { initCustomIcons } from './customIcons.js';
 import { installShortcuts } from './shortcuts.js';
 import { installAccentKeys } from './accents.js';
 import { runCommand } from './commands.js';
@@ -53,6 +54,7 @@ export async function startApp() {
   installAccentKeys();
 
   await loadSettings();
+  initCustomIcons();
   // Before any UI is built: every module reads its texts through t() from here on.
   applyLanguage(getSettings().language);
   await initTheme();

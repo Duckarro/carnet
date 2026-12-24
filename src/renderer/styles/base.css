@@ -74,7 +74,6 @@ html[data-theme='light'], .theme-scope[data-theme='light'] {
   --quote-bar: rgba(0, 0, 0, 0.2);
   --focus-ring: #000000;
   --icon-accent: #0067c0; /* two-tone menu / settings icons: default (Carnet blue); theme.js sets the chosen accent, see icons.css */
-  --icon-accent-inset: #4cc2ff; /* accent marks drawn inside a solid (dark) glyph */
 }
 
 html[data-theme='dark'], .theme-scope[data-theme='dark'] {
@@ -123,7 +122,6 @@ html[data-theme='dark'], .theme-scope[data-theme='dark'] {
   --quote-bar: rgba(255, 255, 255, 0.24);
   --focus-ring: #ffffff;
   --icon-accent: #4cc2ff; /* two-tone menu / settings icons: default (Carnet blue); theme.js sets the chosen accent, see icons.css */
-  --icon-accent-inset: #0067c0; /* accent marks drawn inside a solid (white) glyph */
 }
 
 *, *::before, *::after { box-sizing: border-box; }

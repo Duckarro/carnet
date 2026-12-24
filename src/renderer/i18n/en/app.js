@@ -206,6 +206,30 @@ export default {
   'Activé': 'On',
   'Désactivé': 'Off',
 
+  // Settings › Icônes (app/iconsPage.js)
+  'Icônes': 'Icons',
+  'Remplacez les icônes de Carnet par vos propres fichiers SVG.': "Replace Carnet's icons with your own SVG files.",
+  '{n} remplacée': '{n} replaced',
+  '{n} remplacées': '{n} replaced',
+  "Chaque icône a deux dessins : 16 px pour les menus et les barres, 24 px pour les paramètres. Cliquez sur l'un d'eux pour le remplacer par un de vos fichiers SVG, ou déposez le fichier dessus. Carnet suit ce fichier : chaque fois que vous l'enregistrez, l'icône change partout, sans redémarrer.": 'Each icon has two drawings: 16 px for menus and bars, 24 px for the settings. Click one to replace it with one of your SVG files, or drop the file on it. Carnet follows that file: each time you save it, the icon changes everywhere, without restarting.',
+  "Le blanc, le noir et le gris prennent la couleur du texte. Une partie dessinée dans une autre couleur prend la couleur d'accent dans les menus et les paramètres.": 'White, black and grey take the color of the text. A part drawn in another color takes the accent color in menus and in the settings.',
+  'Rechercher une icône': 'Search icons',
+  "Chaque fichier remplace l'icône qui porte le même nom. Un dessin fait sur 16 px, ou rangé dans un dossier « 16 », va dans la version 16 px.": 'Each file replaces the icon that has the same name. A drawing made on 16 px, or kept in a folder named "16", goes to the 16 px version.',
+  'Ajouter plusieurs SVG…': 'Add several SVGs…',
+  'Tout réinitialiser': 'Reset all',
+  'Aucune icône ne porte ce nom.': 'No icon has this name.',
+  "Remettre l'icône d'origine": 'Restore the original icon',
+  "Remettre l'icône d'origine : {name}": 'Restore the original icon: {name}',
+  'Remplacer cette icône…': 'Replace this icon…',
+  'Fichier introuvable': 'File not found',
+  'SVG illisible': 'Unreadable SVG',
+  'Choisissez un fichier SVG.': 'Choose an SVG file.',
+  '{n} icône remplacée.': '{n} icon replaced.',
+  '{n} icônes remplacées.': '{n} icons replaced.',
+  "Sans icône du même nom : {list}. Cliquez sur l'icône voulue pour choisir le fichier.": 'No icon with the same name: {list}. Click the icon you want to choose the file.',
+  "Remettre toutes les icônes d'origine ?": 'Restore all original icons?',
+  'Vos fichiers SVG ne sont pas supprimés, mais Carnet ne les utilisera plus.': 'Your SVG files are not deleted, but Carnet will no longer use them.',
+
   // Settings › Personnaliser le thème (app/settingsView.js, app/theme.js)
   'Personnaliser le thème': 'Customize theme',
   "Couleur d'accent et couleurs détaillées : fenêtre, texte, liens, code, surlignages…":

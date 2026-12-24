@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   searchUnfold: true,         // searching unfolds the groups, dividers and code blocks holding the result
   autoUpdateCheck: true,      // ask GitHub for a newer version at startup (src/main/updater.js)
   showSpoilers: false,        // reveal all ||hidden|| text
+  customIcons: Object.freeze({}), // { <icon name> (24 px) or <icon name>@16: path of the user's SVG file } — app/customIcons.js
   recentFiles: [],            // most recent first, max 15 absolute paths
 });
 
