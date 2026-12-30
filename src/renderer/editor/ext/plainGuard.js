@@ -6,7 +6,8 @@
 //   the user to switch the document to rich mode, then `retry()` re-applies the very same change;
 // - automatic conversions (markdown input/paste rules, appended transactions) are dropped silently,
 //   so typing "**x**" in a .txt simply stays text.
-// Paste and drop are always plain text in plain mode (smart-link detection still runs).
+// Drop is always plain text in plain mode, and so is paste except for Carnet elements and Markdown, which go through the
+// same question (ext/clipboard.js); smart-link detection still runs.
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state';
 import { Fragment, Slice } from '@tiptap/pm/model';
@@ -337,6 +338,15 @@ export const PlainGuard = Extension.create({
       if (promptPending) return;
       promptPending = true;
       const retry = makeRetry(rejected);
+      // Pasted Markdown (ext/clipboard.js): refused formatting pastes the text itself.
+      const text = rejected.getMeta('plainText');
+      const before = rejected.before;
+      const answered = (accepted) => {
+        release();
+        if (accepted !== false || !text) return;
+        ext.storage.acceptsMarkdown = null; // not asked again in this document
+        if (!editor.isDestroyed && editor.state.doc.eq(before)) insertPlain(editor.view, text, { uiEvent: 'paste' });
+      };
       setTimeout(() => {
         if (editor.isDestroyed) { release(); return; }
         let result;
@@ -345,7 +355,7 @@ export const PlainGuard = Extension.create({
         } catch (err) {
           console.error('[plainGuard] onNeedsRich failed', err);
         }
-        if (result && typeof result.then === 'function') result.then(release, release);
+        if (result && typeof result.then === 'function') result.then(answered, release);
         else release();
       }, 0);
     };

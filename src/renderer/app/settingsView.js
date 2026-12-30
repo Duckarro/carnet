@@ -5,6 +5,7 @@
 import { APP_VERSION } from '../version.js';
 import { updateAction, updateTexts, onUpdateState } from './updates.js';
 import { showChangelog } from './changelog.js';
+import { PACK_IDS, packState, packName, packError, sizeText, onPacks, installPack, cancelPack, removePack } from './packs.js';
 import { getSettings, setSetting, onSettingsChange } from './settings.js';
 import { state, emit } from './state.js';
 import * as docs from './documents.js';
@@ -17,7 +18,7 @@ import {
 } from './theme.js';
 import { pickColor } from '../ui/colorPicker.js';
 import { confirmDialog, isDialogOpen } from '../ui/dialogs.js';
-import { t, tp, getLocale, onLanguageChange, LANGUAGES, normalizeLanguage } from '../i18n.js';
+import { t, tp, getLanguage, getLocale, onLanguageChange, LANGUAGES, normalizeLanguage } from '../i18n.js';
 import { IS_POSIX } from '../platform.js';
 import { iconsPageHtml, refreshIconsPage, iconsPageAction, iconsPageDrop, setIconsFilter } from './iconsPage.js';
 import { customIconLinks, onCustomIcons } from './customIcons.js';
@@ -106,6 +107,20 @@ function languageHtml() {
     </div>`;
 }
 
+/** One of the optional downloads: its state and the button that fits it (filled by refreshPacks). */
+function packRowHtml(id) {
+  return `
+    <div class="set-card set-row" data-pack="${id}">
+      <span class="set-icon">${ic(id === 'dictation' ? 'mic' : 'rephrase', 24)}</span>
+      <div class="set-text">
+        <div class="set-title">${escapeHtml(packName(id))}</div>
+        <div class="set-desc set-pack-text" aria-live="polite"></div>
+      </div>
+      <button type="button" class="te-btn set-pack-clear" data-action="pack-clear" data-pack-id="${id}" data-focus-id="pack-clear-${id}" hidden></button>
+      <button type="button" class="te-btn set-pack-btn" data-action="pack" data-pack-id="${id}" data-focus-id="pack-${id}"></button>
+    </div>`;
+}
+
 function pageHtml() {
   return `
     <header class="settings-header">
@@ -116,6 +131,7 @@ function pageHtml() {
       <div class="settings-content">
         <h2 class="set-section">${escapeHtml(t('Apparence'))}</h2>
         ${languageHtml()}
+        ${getLanguage() === 'en' ? toggleHtml('titleCase', t('Majuscule à chaque mot'), t('Dans les menus, les boutons et les titres : « Save As… » au lieu de « Save as… ».'), 'text') : ''}
         <div class="set-card set-expander" data-section="theme">
           <button type="button" class="set-row set-expander-head" aria-expanded="false" aria-controls="set-theme-body">
             <span class="set-icon">${ic('theme', 24)}</span>
@@ -205,8 +221,14 @@ function pageHtml() {
         </div>
         ${toggleHtml('askBeforeRich', t("Demander avant d'activer la mise en forme"), t("Affiche une confirmation la première fois qu'un document en texte brut reçoit de la mise en forme (il sera alors enregistré au format .carnet)."), 'askRich')}
 
+        <h2 class="set-section">${escapeHtml(t('Dictée et correction'))}</h2>
+        ${PACK_IDS.map(packRowHtml).join('')}
+
         <h2 class="set-section">${escapeHtml(t('Liens'))}</h2>
         ${toggleHtml('fetchLinkTitles', t('Récupérer le titre des pages web'), t('Affiche le nom du site et le titre de la page sur les boutons de lien (par exemple « YouTube - Me at the zoo »). Carnet contacte alors les sites concernés pour lire leur titre.'), 'link')}
+
+        <h2 class="set-section">${escapeHtml(t('Fichiers'))}</h2>
+        ${toggleHtml('rememberRecent', t('Fichiers récents'), t("Garde la liste des derniers fichiers ouverts dans le menu Fichier. Désactiver l'option efface cette liste."), 'history')}
 
         <h2 class="set-section">${escapeHtml(t('Démarrage'))}</h2>
         ${toggleHtml('restoreSession', t('Restaurer les onglets de la session précédente'), t('Rouvre vos onglets au prochain lancement, y compris les documents non enregistrés, sans rien demander à la fermeture.'), 'restoreSession')}
@@ -527,6 +549,8 @@ export function createSettingsView(appEl) {
       const a = action.dataset.action;
       if (a === 'update') updateAction();
       else if (a === 'changelog') showChangelog();
+      else if (a === 'pack') packAction(action.dataset.packId);
+      else if (a === 'pack-clear') removePack(action.dataset.packId);
       else if (a === 'pick-accent') pickAccent(action);
       else if (a === 'pick-token') pickToken(action);
       else if (a === 'reset-token') resetToken(action);
@@ -545,7 +569,8 @@ export function createSettingsView(appEl) {
     const toggle = e.target.closest('.set-toggle');
     if (toggle) {
       const key = toggle.dataset.key;
-      setSetting(key, !getSettings()[key]);
+      const on = !getSettings()[key];
+      setSetting(key === 'rememberRecent' && !on ? { rememberRecent: false, recentFiles: [] } : { [key]: on });
     }
   });
 
@@ -701,6 +726,37 @@ export function createSettingsView(appEl) {
   }
   onUpdateState(syncUpdate);
 
+  function packAction(id) {
+    const { status } = packState(id);
+    if (status === 'ready') removePack(id);
+    else if (status === 'downloading') cancelPack(id);
+    else installPack(id);
+  }
+
+  function syncPacks() {
+    view.querySelectorAll('[data-pack]').forEach((row) => {
+      const s = packState(row.dataset.pack);
+      const size = sizeText(s.size);
+      const btn = row.querySelector('.set-pack-btn');
+      row.querySelector('.set-pack-text').textContent = !s.supported ? t("Cette fonction n'est pas disponible sur cet ordinateur.")
+        : s.error ? packError(s.error)
+          : s.status === 'ready' ? t('Téléchargé · {size}', { size })
+            : s.status === 'downloading' ? t('{n} % de {size}', { n: s.percent || 0, size })
+              : s.id === 'dictation' ? t('Écrit ce que vous dites, en français ou en anglais. Fonctionne sur votre ordinateur, sans Internet.')
+                : t('Avec un clic droit sur le texte. Fonctionne sur votre ordinateur, sans Internet.');
+      btn.textContent = s.status === 'ready' ? t('Supprimer') : s.status === 'downloading' ? t('Arrêter') : t('Télécharger ({size})', { size });
+      btn.hidden = !s.supported;
+      // Stopped halfway (connection lost, Carnet closed…): go on, or free the space.
+      const half = s.status === 'absent' && s.partial > 1e6;
+      if (half) btn.textContent = t('Reprendre');
+      if (half && !s.error) row.querySelector('.set-pack-text').textContent = t('{n} % de {size}', { n: Math.min(99, Math.floor((100 * s.partial) / s.size)), size });
+      const clear = row.querySelector('.set-pack-clear');
+      clear.textContent = t('Supprimer');
+      clear.hidden = !half;
+    });
+  }
+  onPacks(syncPacks);
+
   function sync() {
     if (page === 'theme') refreshThemePage();
     else if (page === 'icons') refreshIconsPage(view);
@@ -718,6 +774,7 @@ export function createSettingsView(appEl) {
     fillSizes();
     syncMain();
     syncUpdate();
+    syncPacks();
   }
 
   // ---- language switch: re-render in place ----------------------------------------------------

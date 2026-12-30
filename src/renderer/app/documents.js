@@ -130,6 +130,8 @@ function mountEditor(tab, content, replaceHost = null) {
     throw err;
   }
   tab.editor = editor;
+  // Markdown pasted in a document without formatting: offered in a new document, never in a file kept as text.
+  editor.storage.plainGuard.acceptsMarkdown = () => !tab.path && tab.kind !== 'markdown';
   editor.storage.smartLink.isExact = (attrs) => !!tab.md && isWrittenLink(tab.md, attrs);
   tab.lastDoc = editor.state.doc;
   setSpellOptions(editor, {

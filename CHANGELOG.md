@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Dictation: click the microphone (or press Ctrl+Shift+D), speak, and Carnet writes. It works in English and French,
+  is free and unlimited, and your voice never leaves your computer. The first use downloads a 682 MB model.
+- Correct and Rephrase: right-click a selection or a paragraph to fix its mistakes or say it differently. Links and
+  formatting are kept, the changed words are highlighted, and one click undoes everything. It is free, unlimited, and
+  runs on your computer. The first use downloads a 4.3 GB model; a graphics card is recommended.
+- Paste recognizes Markdown: text copied as Markdown is pasted with its formatting, any other text as it is.
+  Ctrl+Shift+V always pastes plain text.
+- The window can be moved by grabbing the whole free part of the tab bar and the menu bar.
+- "Quote" is now in the "Format" menu, and the "Paragraph" menu is called "Lists".
+- Labels have a capital on every word ("Save As"). A setting brings back the previous style.
+- New setting "Recent Files". When it is off, the list is hidden and forgotten.
+- "Show in File Explorer" has an open folder icon.
 - Markdown files (`.md`) now open with their formatting: headings, lists, check lists, tables, code, quotes, links.
   They are still saved as `.md`, and only the parts you change are rewritten. The status bar switches between the
   formatted view and the Markdown source, and a setting opens them as text by default.

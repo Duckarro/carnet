@@ -35,7 +35,7 @@ export default {
 
   // ui/toolbar.js — « Mise en forme » menu
   'Mise en forme': 'Format',
-  'Mise en forme (masqué, code en ligne, effacer)': 'Format (spoiler, inline code, clear)',
+  'Mise en forme (masqué, code en ligne, citation, effacer)': 'Format (spoiler, inline code, quote, clear)',
   'Texte caché tant qu’on ne clique pas dessus (comme un spoiler Discord)': 'Text hidden until clicked (like a Discord spoiler)',
 
   // editor/ext/spoiler.js — context menu, tooltip of a revealed spoiler
@@ -46,10 +46,9 @@ export default {
   'Code en ligne': 'Inline code',
   'Effacer la mise en forme': 'Clear formatting',
 
-  // ui/toolbar.js — « Paragraphe » menu
-  'Paragraphe': 'Paragraph',
-  'Paragraphe : {type}': 'Paragraph: {type}',
-  'Paragraphe (citation, listes)': 'Paragraph (quote, lists)',
+  // ui/toolbar.js — « Listes » menu
+  'Listes': 'Lists',
+  'Listes : {type}': 'Lists: {type}',
 
   // ui/toolbar.js — « Insérer » menu and dialogs
   'Insérer': 'Insert',

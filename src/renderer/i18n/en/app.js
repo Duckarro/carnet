@@ -161,6 +161,8 @@ export default {
   'Langue': 'Language',
   "Langue des menus, des boîtes de dialogue et des paramètres. Le contenu de vos documents ne change pas.":
     "Language of menus, dialogs and settings. Your documents' content doesn't change.",
+  'Majuscule à chaque mot': 'Capitalize every word',
+  'Dans les menus, les boutons et les titres : « Save As… » au lieu de « Save as… ».': 'In menus, buttons and titles: "Save As…" instead of "Save as…".',
   "Thème de l'application": 'App theme',
   "Sélectionnez le thème de l'application à afficher": 'Select which app theme to display',
   'Clair': 'Light',
@@ -196,6 +198,9 @@ export default {
   'Récupérer le titre des pages web': 'Fetch web page titles',
   'Affiche le nom du site et le titre de la page sur les boutons de lien (par exemple « YouTube - Me at the zoo »). Carnet contacte alors les sites concernés pour lire leur titre.':
     'Shows the site name and page title on link buttons (for example "YouTube - Me at the zoo"). Carnet then contacts those sites to read their title.',
+  'Fichiers': 'Files',
+  "Garde la liste des derniers fichiers ouverts dans le menu Fichier. Désactiver l'option efface cette liste.":
+    'Keeps the list of the last files you opened in the File menu. Turning this off clears the list.',
   'Démarrage': 'Startup',
   'Restaurer les onglets de la session précédente': 'Restore tabs from the previous session',
   'Rouvre vos onglets au prochain lancement, y compris les documents non enregistrés, sans rien demander à la fermeture.':

@@ -3,7 +3,7 @@
 // close flow, system theme, permissions and IPC wiring.
 
 const {
-  app, BrowserWindow, ipcMain, nativeTheme, systemPreferences, session, screen, Menu, dialog,
+  app, BrowserWindow, ipcMain, nativeTheme, systemPreferences, session, screen, Menu, dialog, net, shell, utilityProcess,
 } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -16,6 +16,9 @@ const i18n = require('./i18n');
 const icons = require('./icons');
 const spell = require('./spell');
 const updater = require('./updater');
+const packs = require('./packs');
+const dictation = require('./dictation');
+const writing = require('./writing');
 
 const { t } = i18n;
 
@@ -151,7 +154,7 @@ async function loadFileList(list, win) {
         errors.push(t('Ce chemin désigne un dossier, pas un fichier : {path}', { path: p }));
       } else {
         result.push(await files.readTextFile(p));
-        app.addRecentDocument(p);
+        if (readSettingsSync().rememberRecent !== false) app.addRecentDocument(p);
       }
     } catch (err) {
       errors.push(err.carnetMessage || t('{error} : {path}', { error: files.frenchError(err), path: p }));
@@ -624,10 +627,13 @@ app.on('web-contents-created', (_e, contents) => {
 function setupSession() {
   const ses = session.defaultSession;
   ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
-    callback(ALLOWED_PERMISSIONS.has(permission) && isAppUrl(details && details.requestingUrl));
+    // The microphone (never the camera), for the dictation.
+    const audio = permission === 'media' && !!details && Array.isArray(details.mediaTypes) && details.mediaTypes.join() === 'audio';
+    callback((ALLOWED_PERMISSIONS.has(permission) && isAppUrl(details && details.requestingUrl)) || (audio && /^file:/.test(details.requestingUrl || '')));
   });
-  ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) => {
-    return ALLOWED_PERMISSIONS.has(permission) && isAppUrl(requestingOrigin || '');
+  ses.setPermissionCheckHandler((_wc, permission, requestingOrigin, details) => {
+    const audio = permission === 'media' && !!details && details.mediaType === 'audio';
+    return (ALLOWED_PERMISSIONS.has(permission) && isAppUrl(requestingOrigin || '')) || (audio && /^file:/.test(requestingOrigin || ''));
   });
 }
 
@@ -674,6 +680,7 @@ function registerIpc() {
     }
     if (!clean || typeof clean !== 'object' || !Object.keys(clean).length) return true;
     if (typeof clean.language === 'string' && clean.language.length <= 16) i18n.setLanguage(clean.language);
+    if (clean.rememberRecent === false || (Array.isArray(clean.recentFiles) && !clean.recentFiles.length)) app.clearRecentDocuments(); // the taskbar's list
     const run = settingsWrites.then(async () => {
       const saved = await files.readState('settings');
       const base = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
@@ -758,6 +765,16 @@ function registerIpc() {
   };
   spell.register({ ipcMain, winOf });
   icons.register({ ipcMain, winOf, broadcast, active: () => [...windows].some((w) => !w.isDestroyed() && !w.isMinimized()) });
+  packs.register({
+    app,
+    ipcMain,
+    winOf,
+    broadcast,
+    fetch: (url, opts) => net.fetch(url, opts),
+    beforeRemove: (id) => (id === 'dictation' ? dictation : writing).stop(),
+  });
+  dictation.register({ ipcMain, winOf, packs, systemPreferences, shell, fork: (...args) => utilityProcess.fork(...args) });
+  writing.register({ ipcMain, winOf, packs });
   updater.register({
     app,
     ipcMain,
@@ -789,6 +806,11 @@ app.on('before-quit', (e) => {
     updater.finishQuit(); // starts the installer when the user asked to restart for an update
     setImmediate(() => app.quit());
   });
+});
+
+app.on('will-quit', () => {
+  dictation.stop();
+  writing.stop();
 });
 
 app.on('window-all-closed', () => {

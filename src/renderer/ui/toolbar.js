@@ -6,7 +6,7 @@
 //   - onCommand(id, { command, args, ok }): optional notification after every toolbar action
 //
 // Layout (v2): labeled, grouped controls instead of a long row of bare icons.
-//   [Style ▾] | [G] [I] [S] [B] [Surligner|▾] | [Alignement ▾] [Mise en forme ▾] [Paragraphe ▾] | [Insérer ▾]
+//   [Style ▾] | [G] [I] [S] [B] [Surligner|▾] | [Alignement ▾] [Mise en forme ▾] [Listes ▾] | [Insérer ▾]
 // Dropdown buttons show icon + text label + chevron; their menus show icon + label + shortcut.
 // Responsive: when the row gets narrow, the dropdown labels are hidden first (icon + tooltip stay),
 // then whole groups move (from the right) into a "…" overflow menu.
@@ -24,7 +24,7 @@ import * as subtextExt from '../editor/ext/subtext.js';
 import * as dividerExt from '../editor/ext/divider.js';
 import * as groupExt from '../editor/ext/group.js';
 import * as editorModule from '../editor/createEditor.js';
-import { t, onLanguageChange } from '../i18n.js';
+import { t, onLanguageChange, hasCapitals } from '../i18n.js';
 import { pickColor, getRecentColors } from './colorPicker.js';
 import { createTablePicker } from './tablePicker.js';
 import { TABLE_LIMITS, tableInfo } from '../editor/ext/table.js';
@@ -645,7 +645,7 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
     split.style.setProperty('--tb-hl', custom ? 'var(--hl-bg)' : `var(--highlight-${lastHighlightColor()})`);
     const label = custom
       ? t('Surligner en couleur personnalisée ({hex})', { hex: lastHighlightColor() })
-      : t('Surligner en {color}', { color: colorLabel(lastHighlightColor()).toLowerCase() });
+      : t('Surligner en {color}', { color: hasCapitals() ? colorLabel(lastHighlightColor()) : colorLabel(lastHighlightColor()).toLowerCase() });
     const title = tip(label, SHORTCUTS.highlight);
     if (hlMain.title !== title) hlMain.title = title;
     split.setAttribute('aria-label', t('Surligner'));
@@ -818,7 +818,7 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
   gAlign.el.appendChild(ddAlign.btn);
   controls.push({ el: ddAlign.btn, isEnabled: (ed) => hasCommand(ed, 'setTextAlign') });
 
-  // ---- "Mise en forme" dropdown: spoiler, inline code, clear formatting -----------------------
+  // ---- "Mise en forme" dropdown: spoiler, inline code, quote, clear formatting -------------------
   function clearFormatting() {
     const ed = liveEditor();
     if (!ed || !enabled) return;
@@ -834,6 +834,12 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
     queueRefresh();
   }
 
+  function insideNode(ed, name) {
+    const { $from } = ed.state.selection;
+    for (let d = $from.depth; d > 0; d -= 1) if ($from.node(d).type.name === name) return true;
+    return false;
+  }
+
   function textEntries() {
     const ed = usableEditor();
     return [
@@ -845,6 +851,10 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
       {
         icon: 'code', label: t('Code en ligne'), shortcut: SHORTCUTS.code, checked: isActive(ed, 'code'),
         disabled: !ed || !canRun(ed, 'toggleCode'), run: () => exec('code', 'toggleCode'),
+      },
+      {
+        icon: 'quote', label: t('Citation'), shortcut: SHORTCUTS.blockquote, checked: isActive(ed, 'blockquote'),
+        disabled: !ed || !canRun(ed, 'toggleBlockquote'), run: () => exec('blockquote', 'toggleBlockquote'),
       },
       'separator',
       {
@@ -859,20 +869,19 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
   gText.el.appendChild(ddText.btn);
   controls.push({
     el: ddText.btn,
-    isEnabled: (ed) => ['toggleSpoiler', 'toggleCode', 'unsetAllMarks'].some((n) => hasCommand(ed, n)),
-    isActive: (ed) => markActive(ed, 'spoiler') || markActive(ed, 'code'),
+    isEnabled: (ed) => ['toggleSpoiler', 'toggleCode', 'toggleBlockquote', 'unsetAllMarks'].some((n) => hasCommand(ed, n)),
+    isActive: (ed) => markActive(ed, 'spoiler') || markActive(ed, 'code') || insideNode(ed, 'blockquote'),
   });
 
-  // ---- "Paragraphe" dropdown: quote, lists (mini text is in the Style menu) ----------------
+  // ---- "Listes" dropdown ----------------------------------------------------------------------
   const PARA_ITEMS = [
-    { id: 'blockquote', node: 'blockquote', icon: 'quote', label: 'Citation', shortcut: SHORTCUTS.blockquote, command: 'toggleBlockquote' },
     { id: 'bulletList', node: 'bulletList', icon: 'bulletList', label: 'Liste à puces', shortcut: SHORTCUTS.bulletList, command: 'toggleBulletList' },
     { id: 'orderedList', node: 'orderedList', icon: 'orderedList', label: 'Liste numérotée', shortcut: SHORTCUTS.orderedList, command: 'toggleOrderedList' },
     // Check list: TaskList / TaskItem nodes (taskList / taskItem) — disabled while the command is unavailable.
     { id: 'taskList', node: 'taskList', icon: 'checkList', label: 'Liste de cases à cocher', shortcut: SHORTCUTS.taskList, command: 'toggleTaskList' },
   ];
 
-  /** Innermost paragraph-level container (quote / list) around the caret, or null. */
+  /** Innermost list around the caret, or null. */
   function currentPara(ed) {
     try {
       const { $from } = ed.state.selection;
@@ -897,7 +906,7 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
     }));
   }
 
-  const ddPara = makeDropdown({ id: 'para', label: 'Paragraphe', iconName: 'lists', entries: paraEntries });
+  const ddPara = makeDropdown({ id: 'para', label: 'Listes', iconName: 'lists', entries: paraEntries });
   const gPara = makeGroup('para', dropdownAsSubmenu(ddPara), { sep: false });
   gPara.el.appendChild(ddPara.btn);
   controls.push({
@@ -1381,13 +1390,13 @@ export function createToolbar(container, { getEditor, onCommand } = {}) {
     ddAlign.setIcon(al.icon);
     ddAlign.btn.title = t('Alignement : {align}', { align: t(al.label) });
 
-    // Paragraph: the icon shows the quote / list around the caret.
+    // Lists: the icon shows the kind of list around the caret.
     const para = usable ? currentPara(ed) : null;
     ddPara.setIcon(para ? para.icon : 'lists');
-    ddPara.btn.title = para ? t('Paragraphe : {type}', { type: t(para.label) }) : t('Paragraphe (citation, listes)');
+    ddPara.btn.title = para ? t('Listes : {type}', { type: t(para.label) }) : t('Listes');
 
     syncHighlightSwatch();
-    ddText.btn.title = t('Mise en forme (masqué, code en ligne, effacer)');
+    ddText.btn.title = t('Mise en forme (masqué, code en ligne, citation, effacer)');
     ddInsert.btn.title = t('Insérer (tableau, bloc de code, séparateur, groupe, lien, fichier)');
 
     if (!usable && activeFlyout && container.contains(activeFlyout.anchor)) closeFlyout();

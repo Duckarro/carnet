@@ -20,13 +20,16 @@ import { runCommand } from './commands.js';
 import { createUpdateButton } from './updates.js';
 import { showChangelog } from './changelog.js';
 import { setupLargePrint } from './largeFile.js';
+import { initPacks } from './packs.js';
+import { initDictation, onDictating } from './dictation.js';
+import { initWriting, stopWriting } from './writing.js';
 import { setSpellOptions } from '../editor/ext/spellcheck.js';
 import { setDocumentOpener } from '../editor/ext/smartlink.js';
 import {
   watchSession, restoreSession, requestWindowClose, closeWindowWhenEmpty, saveSessionNow,
 } from './session.js';
 import { ic, rafThrottle, debounce, basename } from './util.js';
-import { t, setLanguage, getLanguage, onLanguageChange } from '../i18n.js';
+import { t, setLanguage, setTitleCase, getLanguage, onLanguageChange } from '../i18n.js';
 import { IS_MAC } from '../platform.js';
 
 const $ = (id) => document.getElementById(id);
@@ -56,6 +59,7 @@ export async function startApp() {
   await loadSettings();
   initCustomIcons();
   // Before any UI is built: every module reads its texts through t() from here on.
+  setTitleCase(getSettings().titleCase);
   applyLanguage(getSettings().language);
   await initTheme();
   setupLargePrint();
@@ -88,17 +92,30 @@ export async function startApp() {
   services.menus = createMenuBar($('menubar'));
 
   const end = $('menurow-end');
-  end.innerHTML = `<button type="button" class="menurow-btn settings-btn" aria-keyshortcuts="Control+Shift+,">${ic('settings', 16)}</button>`;
+  end.innerHTML = `<button type="button" class="menurow-btn mic-btn" aria-pressed="false">${ic('mic', 16)}</button>`
+    + `<button type="button" class="menurow-btn settings-btn" aria-keyshortcuts="Control+Shift+,">${ic('settings', 16)}</button>`;
   const labelSettingsButton = () => {
     const btn = end.querySelector('.settings-btn');
     btn.title = t('Paramètres (Ctrl+Maj+,)');
     btn.setAttribute('aria-label', t('Paramètres'));
+    const mic = end.querySelector('.mic-btn');
+    mic.title = t('Dictée (Ctrl+Maj+D)');
+    mic.setAttribute('aria-label', t('Dictée'));
   };
   labelSettingsButton();
-  createUpdateButton(end, end.querySelector('.settings-btn'), { showChangelog });
+  createUpdateButton(end, end.querySelector('.mic-btn'), { showChangelog });
   end.querySelector('.settings-btn').addEventListener('click', () => {
     if (state.settingsOpen) runCommand('closeSettings'); else runCommand('openSettings');
   });
+
+  const micBtn = end.querySelector('.mic-btn');
+  micBtn.addEventListener('mousedown', (e) => e.preventDefault()); // the caret stays where the text goes
+  micBtn.addEventListener('click', () => runCommand('dictate'));
+  onDictating((on) => { micBtn.classList.toggle('listening', on); micBtn.setAttribute('aria-pressed', String(on)); });
+  initPacks();
+  initDictation();
+  initWriting();
+  services.stopWriting = stopWriting;
 
   services.toolbar = safeCreate('toolbar', () => createToolbar(toolbarEl, {
     getEditor,
@@ -176,6 +193,7 @@ export async function startApp() {
     if (!all && has('markdownShortcuts')) docs.rebuildEditors();
     if (!all && has('spellcheck')) for (const t of state.tabs) setSpellOptions(t.editor, { enabled: !!s.spellcheck });
     if (!all && has('restoreSession')) saveSessionNow();
+    if (!all && has('titleCase')) setTitleCase(s.titleCase);
     if (!all && has('language')) applyLanguage(s.language);
   };
   applySettings(getSettings(), null);

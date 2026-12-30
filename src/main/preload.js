@@ -77,6 +77,22 @@ contextBridge.exposeInMainWorld('carnet', {
   updateDownload: () => invoke('update:download'),
   updateInstall: () => invoke('update:install'),
   onUpdateState: (cb) => on('update:state', cb),
+  // Optional downloads (src/main/packs.js), id: 'dictation' | 'writing' → { id, status, percent, size, supported, error? }.
+  packGet: (id) => invoke('packs:get', String(id)),
+  packInstall: (id) => invoke('packs:install', String(id)),
+  packCancel: (id) => invoke('packs:cancel', String(id)),
+  packRemove: (id) => invoke('packs:remove', String(id)),
+  onPackState: (cb) => on('packs:state', cb),
+  // Dictation (src/main/dictation.js): sound out (Float32Array, 16 kHz), text back.
+  dictationStart: () => invoke('dictation:start'),
+  dictationAudio: (samples) => ipcRenderer.send('dictation:audio', samples),
+  dictationStop: () => invoke('dictation:stop'),
+  dictationSettings: () => ipcRenderer.send('dictation:settings'),
+  onDictation: (cb) => on('dictation:event', cb),
+  // « Corriger » / « Reformuler » (src/main/writing.js): { task, text, lang, again? } → { text, whole } | { error }.
+  writingRun: (req) => invoke('writing:run', { task: String(req?.task), text: String(req?.text ?? ''), lang: String(req?.lang ?? ''), again: !!req?.again }),
+  writingStop: () => ipcRenderer.send('writing:stop'),
+  onWritingProgress: (cb) => on('writing:progress', cb),
   // UI language ('fr' | 'en'), fire and forget: main's native dialogs and error texts follow it.
   setLanguage: (lang) => ipcRenderer.send('app:setLanguage', String(lang ?? '')),
 });

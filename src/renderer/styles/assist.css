@@ -1,0 +1,83 @@
+/* Dictation, « Corriger » / « Reformuler » and their downloads: microphone button, floating bar (ui/pill.js), marks on the
+   text (editor/ext/rewriteMarks.js), progress window (app/packs.js). */
+
+.mic-btn.listening { background: var(--accent); color: var(--text-on-accent); }
+.mic-btn.listening:hover { background: var(--accent-hover); }
+
+.pill {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--statusbar-height) + 16px);
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  max-width: calc(100vw - 32px);
+  padding: 5px 6px 5px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-layer);
+  box-shadow: var(--shadow-flyout);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: toast-in 200ms var(--ease) both;
+}
+.pill-icon { display: inline-flex; color: var(--accent-text); }
+.pill-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.pill-buttons { display: flex; gap: 6px; margin-left: 6px; }
+.pill-buttons:empty { width: 8px; margin: 0; }
+.pill-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-bottom-color: var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--ctl-fill);
+  color: var(--text);
+  font: inherit;
+}
+.pill-btn:hover { background: var(--ctl-fill-hover); }
+.pill-btn:active { background: var(--ctl-fill-pressed); }
+.pill-btn.primary { border-color: transparent; background: var(--accent); color: var(--text-on-accent); }
+.pill-btn.primary:hover { background: var(--accent-hover); }
+.pill-btn-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; padding: 0; border-color: transparent; background: transparent; }
+.pill-btn-icon:hover { background: var(--bg-subtle-hover); }
+
+/* Busy: a turning ring in the place of the icon. */
+.pill-busy .pill-icon {
+  width: 16px;
+  height: 16px;
+  border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: pill-turn 800ms linear infinite;
+}
+@keyframes pill-turn { to { transform: rotate(360deg); } }
+
+/* Level of the voice. */
+.pill-level { display: inline-flex; align-items: center; gap: 2px; height: 20px; }
+.pill-level[hidden] { display: none; }
+.pill-level i { width: 3px; height: 100%; border-radius: 2px; background: var(--accent); transform: scaleY(0.15); transition: transform 90ms linear; }
+
+.carnet-doc .rw-busy { background: color-mix(in srgb, var(--accent) 14%, transparent); animation: rw-busy 1.4s ease-in-out infinite alternate; }
+@keyframes rw-busy { to { background: color-mix(in srgb, var(--accent) 28%, transparent); } }
+.carnet-doc .rw-changed { background: color-mix(in srgb, var(--accent) 20%, transparent); border-radius: 2px; }
+
+.pack-progress { display: grid; gap: 10px; width: 340px; max-width: 100%; margin-top: 4px; }
+.pack-bar { height: 4px; border-radius: 2px; background: var(--border-strong); overflow: hidden; }
+.pack-bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--accent); transition: width 200ms linear; }
+.pack-text { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.pack-progress.failed .pack-bar i { background: var(--danger); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pill, .carnet-doc .rw-busy { animation: none; }
+}
+@media print {
+  .pill { display: none; }
+  .carnet-doc .rw-busy, .carnet-doc .rw-changed { background: none; }
+}

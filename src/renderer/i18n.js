@@ -11,6 +11,7 @@
 // Never translate document content (what the user typed, file names, the text written into files).
 import EN from './i18n/en/index.js';
 import { platformText } from './platform.js';
+import { titleCase } from './titleCase.js';
 
 export const LANGUAGES = Object.freeze([
   { id: 'fr', label: 'Français' },
@@ -20,6 +21,7 @@ export const DEFAULT_LANGUAGE = 'fr';
 
 const DICTS = { fr: null, en: EN };
 let lang = DEFAULT_LANGUAGE;
+let capitals = true; // English labels: a capital on every word (titleCase.js)
 const listeners = new Set();
 const missing = new Set();
 
@@ -39,6 +41,16 @@ export function setLanguage(value) {
   if (next === lang) return;
   lang = next;
   listeners.forEach((cb) => { try { cb(lang); } catch (err) { console.error(err); } });
+}
+
+/** Are labels written « Save As » (English only)? A name put in a label then keeps its capital. */
+export const hasCapitals = () => lang === 'en' && capitals;
+
+/** Setting `titleCase`: the texts change, so the listeners re-render like after a language change. */
+export function setTitleCase(on) {
+  if (capitals === !!on) return;
+  capitals = !!on;
+  if (lang === 'en') listeners.forEach((cb) => { try { cb(lang); } catch (err) { console.error(err); } });
 }
 
 /** cb(lang) after every language change; returns unsubscribe. */
@@ -61,7 +73,8 @@ export function t(fr, vars) {
     if (Object.prototype.hasOwnProperty.call(dict, src)) out = dict[src];
     else if (src && !missing.has(src)) { missing.add(src); console.debug('[i18n] missing', lang, JSON.stringify(src)); }
   }
-  return fill(platformText(src, out, lang), vars);
+  out = platformText(src, out, lang);
+  return fill(lang === 'en' && capitals ? titleCase(out) : out, vars);
 }
 
 /** Plural form: picks `one` or `other` (French source texts) by `count`, then translates. */

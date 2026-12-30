@@ -32,6 +32,7 @@ function resolveMacShortcut(e) {
   if (key === 'o') return [shift ? 'toggleOutline' : 'open'];
   if (key === 'w') return [shift ? 'closeWindow' : 'closeTab'];
   if (key === 'g') return [shift ? 'findPrevious' : 'findNext'];
+  if (key === 'd') return shift ? ['dictate'] : null;
   if (key === 'v') return shift && !inTextInput(e.target) ? ['pastePlain'] : null;
   if (shift) return null;
   const plain = { t: 'newTab', n: 'newWindow', p: 'print', f: 'find', l: 'goToLine', k: 'insertLink', ',': 'openSettings' }[key];
@@ -67,6 +68,7 @@ export function resolveShortcut(e) {
       case 'f': return shift ? null : ['find'];
       case 'h': return shift ? null : ['replace'];
       case 'g': return shift ? null : ['goToLine'];
+      case 'd': return shift ? ['dictate'] : null;
       case ',': return null; // cedilla dead key (Ctrl+, then c → ç)
       case 'k': return shift ? null : ['insertLink'];
       case 'v': return shift && !inTextInput(e.target) ? ['pastePlain'] : null;

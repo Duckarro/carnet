@@ -170,6 +170,14 @@ html.electron.mac #titlebar {
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
+/* Room to move the window, always free whatever the number of tabs. Its own drag region: it comes after the tabs, so
+   the ones scrolled out of sight under it (their no-drag boxes are not clipped) take nothing away from it. */
+.tab-handle {
+  flex: 1 0 clamp(96px, 14vw, 160px);
+  height: 100%;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
 .tab-add:hover { background: var(--bg-subtle-hover); }
 .tab-add:active { background: var(--bg-subtle-pressed); color: var(--text-secondary); }
 

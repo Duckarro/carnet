@@ -1,5 +1,6 @@
 // Editor factory: assembles the TipTap extension list for a Carnet document.
 import { SpellCheck } from './ext/spellcheck.js';
+import { RewriteMarks } from './ext/rewriteMarks.js';
 import { Editor, Extension, getSchema } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
@@ -183,6 +184,7 @@ function buildExtensions({ mode = 'plain', onNeedsRich } = {}) {
     StyleKeys,
     EnterKeys,
     SpellCheck,
+    RewriteMarks,
   ];
 }
 

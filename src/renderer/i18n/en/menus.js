@@ -58,6 +58,7 @@ export default {
   'Ctrl+Maj+V': 'Ctrl+Shift+V',
   'Ctrl+Maj+O': 'Ctrl+Shift+O',
   'Ctrl+Maj+H': 'Ctrl+Shift+H',
+  'Ctrl+Maj+D': 'Ctrl+Shift+D',
   'Ctrl+Plus': 'Ctrl+Plus',
   'Ctrl+Moins': 'Ctrl+Minus',
   'Suppr': 'Del',
@@ -71,10 +72,13 @@ export default {
   'Masqué': 'Spoiler',
   'Surligner': 'Highlight',
   'Rechercher « {text} »': 'Find “{text}”',
+  'Corriger': 'Correct',
+  'Corriger le paragraphe': 'Correct paragraph',
+  'Reformuler': 'Rephrase',
+  'Reformuler le paragraphe': 'Rephrase paragraph',
 
   // Clipboard commands
   "Impossible d'accéder au Presse-papiers depuis le menu. Utilisez Ctrl+V.": 'Cannot access the clipboard from the menu. Use Ctrl+V.',
-  'Markdown illisible : {error}': 'Unreadable Markdown: {error}',
   'Impossible de copier dans le Presse-papiers.': 'Could not copy to the clipboard.',
 
   // Tabs

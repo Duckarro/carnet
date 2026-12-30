@@ -84,6 +84,7 @@ import linkEdit_ from '../assets/icons/16/linkEdit.svg';
 import lists_ from '../assets/icons/16/lists.svg';
 import markdown_ from '../assets/icons/16/markdown.svg';
 import mergeCells_ from '../assets/icons/16/mergeCells.svg';
+import mic_ from '../assets/icons/16/mic.svg';
 import more_ from '../assets/icons/16/more.svg';
 import moveDown_ from '../assets/icons/16/moveDown.svg';
 import moveLeft_ from '../assets/icons/16/moveLeft.svg';
@@ -105,6 +106,7 @@ import quote_ from '../assets/icons/16/quote.svg';
 import redo_ from '../assets/icons/16/redo.svg';
 import refresh_ from '../assets/icons/16/refresh.svg';
 import regex_ from '../assets/icons/16/regex.svg';
+import rephrase_ from '../assets/icons/16/rephrase.svg';
 import replace_ from '../assets/icons/16/replace.svg';
 import restoreSession_ from '../assets/icons/16/restoreSession.svg';
 import rowAbove_ from '../assets/icons/16/rowAbove.svg';
@@ -229,6 +231,7 @@ export const SMALL_ICONS = {
   lists: lists_,
   markdown: markdown_,
   mergeCells: mergeCells_,
+  mic: mic_,
   more: more_,
   moveDown: moveDown_,
   moveLeft: moveLeft_,
@@ -250,6 +253,7 @@ export const SMALL_ICONS = {
   redo: redo_,
   refresh: refresh_,
   regex: regex_,
+  rephrase: rephrase_,
   replace: replace_,
   restoreSession: restoreSession_,
   rowAbove: rowAbove_,

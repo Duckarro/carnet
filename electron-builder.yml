@@ -61,6 +61,8 @@ mac:
   category: public.app-category.productivity
   icon: build/icon-512.png
   identity: "-"
+  extendInfo:
+    NSMicrophoneUsageDescription: Carnet listens to the microphone to write what you say. Your voice stays on your computer.
   hardenedRuntime: false
   gatekeeperAssess: false
   notarize: false

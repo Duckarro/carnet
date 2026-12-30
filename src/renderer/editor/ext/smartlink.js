@@ -1380,7 +1380,7 @@ function showSmartLinkMenu(nv, x, y) {
       { label: t('Ouvrir'), icon: svgIcon('open'), shortcut: t('Ctrl+Entrée'), action: () => openSmartLink(nv.node.attrs, nv.view) },
       {
         label: t("Ouvrir dans l'Explorateur"),
-        icon: svgIcon('folder'),
+        icon: svgIcon('folderOpen'),
         action: async () => {
           try {
             if (isNetworkPath(path) && !(await confirmNetworkAccess(path))) return;

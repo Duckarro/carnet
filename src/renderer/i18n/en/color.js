@@ -31,7 +31,7 @@ export default {
   'Violet': 'Purple',
   'Orange': 'Orange',
 
-  // ui/toolbar.js — « Paragraphe » menu entries (« Mini texte »: Style menu)
+  // ui/toolbar.js — « Listes » menu entries and quote (« Mini texte »: Style menu)
   'Citation': 'Quote',
   'Liste à puces': 'Bulleted list',
   'Liste numérotée': 'Numbered list',

@@ -38,7 +38,8 @@ import { DOMSerializer, Fragment, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
-import { sliceToText } from '../serialize.js';
+import { markdownToDocJSON, sliceToText } from '../serialize.js';
+import { htmlHasFormatting, looksLikeMarkdown } from '../looksLikeMarkdown.js';
 import { getDocMode } from './plainGuard.js';
 import { crossesTableEdge, tableDepth } from './tableSelection.js';
 import { blocksSlice, cleanPastedHTML, closeTables, exportTableStyles, pasteIntoCells } from './tableClipboard.js';
@@ -53,15 +54,17 @@ export function clipboardTextSerializer(slice) {
 
 // Text being pasted without HTML: read by handlePaste right after the parser below, when the caret is in a table.
 let pastedText = null;
+let pastedPlain = false; // Ctrl+Maj+V: the text as it is, never read as Markdown
 
 /**
  * @param {string} text
  * @param {import('@tiptap/pm/model').ResolvedPos} $context  where the text is pasted
- * @param {boolean} _plain  Shift held (Ctrl+Maj+V)
+ * @param {boolean} plain0  Shift held (Ctrl+Maj+V)
  * @param {import('@tiptap/pm/view').EditorView} view
  */
-export function clipboardTextParser(text, $context, _plain, view) {
+export function clipboardTextParser(text, $context, plain0, view) {
   pastedText = String(text ?? '');
+  pastedPlain = !!plain0;
   const schema = view.state.schema;
   const paragraph = schema.nodes.paragraph;
   const marks = $context.marks();
@@ -504,6 +507,58 @@ function pasteNextToTitle(view, slice) {
   return true;
 }
 
+// ---- Markdown -----------------------------------------------------------------------------------
+
+/**
+ * The text of a paste when it must be read as Markdown, or null. Not when the clipboard also holds formatted HTML or
+ * Carnet content (nothing to convert), files, or code copied from VS Code; not in a code block; not in a plain document
+ * whose app side says no (`storage.plainGuard.acceptsMarkdown`: text files stay text).
+ */
+function markdownToPaste(view, event, editor) {
+  const data = event?.clipboardData;
+  const text = data?.getData('text/plain');
+  if (!text || data.files?.length) return null;
+  if (editor.options.enablePasteRules === false) return null; // setting « Raccourcis Markdown automatiques » off
+  const { $from, $to } = view.state.selection;
+  if ($from.parent.type.spec.code || $to.parent.type.spec.code) return null;
+  if (getDocMode(view.state) !== 'rich' && !editor.storage.plainGuard?.acceptsMarkdown?.()) return null;
+  if (tableDepth($from) > 0 && text.includes('\t')) return null; // cells of a spreadsheet
+  const vscode = data.getData('vscode-editor-data');
+  const html = data.getData('text/html');
+  if (html && (html.includes('data-pm-slice') || htmlHasFormatting(html, !vscode))) return null;
+  if (vscode && !/"mode":"(?:markdown|plaintext)"/.test(vscode)) return null;
+  return looksLikeMarkdown(text) ? text : null;
+}
+
+/**
+ * Pastes Markdown with its formatting at the selection: the first and last paragraphs join the text around it. In a plain
+ * document PlainGuard asks for the formatting first; when the answer is no, the text itself is pasted.
+ * @returns {boolean} false when it can't be: unreadable, or blocks a table cell can't hold (dividers, tables)
+ */
+export function pasteMarkdownText(view, text) {
+  let slice;
+  try {
+    const doc = view.state.schema.nodeFromJSON(markdownToDocJSON(text));
+    doc.check();
+    slice = blocksSlice(doc.content);
+  } catch (err) {
+    console.warn('[clipboard] unreadable Markdown', err);
+    return false;
+  }
+  const rich = getDocMode(view.state) === 'rich';
+  if (pastesInTable(view.state) && !view.state.schema.nodes.tableCell.validContent(slice.content)
+    && !(slice.content.childCount === 1 && slice.content.firstChild.type.name === 'table')) return false; // would split the table
+  try {
+    if (rich && pastesInTable(view.state) && pasteIntoCells(view, closeTables(slice, true), null)) return true;
+    if (rich && pasteNextToTitle(view, slice)) return true;
+  } catch (err) { console.error(err); }
+  // No 'uiEvent': the paste rules would read what is left of the Markdown (inside inline code, for example) again.
+  const tr = view.state.tr.replaceSelection(slice).setMeta('paste', true).scrollIntoView();
+  if (!tr.docChanged) return false;
+  view.dispatch(rich ? tr : tr.setMeta('plainText', text));
+  return true;
+}
+
 /**
  * Clipboard behaviour of structure elements (see the header of this file). Priority above PlainGuard
  * (1000) so a plain document can offer the rich conversion for pasted groups / dividers / code blocks.
@@ -534,6 +589,7 @@ export const StructureClipboard = Extension.create({
 
           transformPastedHTML(html) {
             pastedText = null;
+            pastedPlain = false;
             try { return cleanPastedHTML(html); } catch (err) { console.error(err); return html; }
           },
 
@@ -548,8 +604,14 @@ export const StructureClipboard = Extension.create({
           // PlainGuard cancels it, asks for the rich conversion and re-applies it (nothing pasted on « Annuler »).
           handlePaste(view, event, slice) {
             const text = pastedText;
+            const plain = pastedPlain;
             pastedText = null;
+            pastedPlain = false;
             if (!view.editable) return false;
+            if (!plain || event?.fromMenu) { // « Coller » of the menus always comes as plain text (app/commands.js)
+              const md = markdownToPaste(view, event, editor);
+              if (md && pasteMarkdownText(view, md)) return true;
+            }
             if (pastesInTable(view.state) && getDocMode(view.state) === 'rich') {
               try { return pasteIntoCells(view, slice, text); } catch (err) { console.error(err); return false; }
             }

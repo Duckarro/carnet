@@ -1,8 +1,8 @@
 // Every user-facing action of the shell, by name. Used by menus, keyboard shortcuts, status bar,
 // context menus and the toolbar's onCommand callback.
 import { bridge } from '../bridge.js';
-import { expandedCopyRange } from '../editor/ext/clipboard.js';
-import { docToMarkdown, markdownToDocJSON, textToDocJSON } from '../editor/serialize.js';
+import { expandedCopyRange, pasteMarkdownText } from '../editor/ext/clipboard.js';
+import { docToMarkdown, textToDocJSON } from '../editor/serialize.js';
 import { t } from '../i18n.js';
 import { toast } from '../ui/dialogs.js';
 import { getSetting, setSetting } from './settings.js';
@@ -12,6 +12,8 @@ import { insertIntoTextarea, largeFind, largeFindNext, largeGoToLine } from './l
 import { requestWindowClose } from './session.js';
 import { showGoToLine } from './findbar.js';
 import { formatTimeDate } from './util.js';
+import { toggleDictation } from './dictation.js';
+import { improve } from './writing.js';
 
 export const ZOOM_MIN = 10;
 export const ZOOM_MAX = 500;
@@ -72,7 +74,7 @@ async function readClipboardHtml() {
 function pasteEvent({ html, text }) {
   try {
     const dt = new DataTransfer();
-    dt.setData('text/html', html);
+    if (html) dt.setData('text/html', html);
     if (text) dt.setData('text/plain', text);
     return new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
   } catch {
@@ -108,7 +110,7 @@ async function paste() {
   if (text === null) return clipboardDenied();
   if (!text) return;
   ed.view.focus();
-  ed.view.pasteText(text);
+  ed.view.pasteText(text, Object.assign(pasteEvent({ text }) || {}, { fromMenu: true })); // Markdown is recognized from the event, like with Ctrl+V
 }
 
 async function pastePlain() {
@@ -130,15 +132,9 @@ async function pasteMarkdown() {
   const text = await readClipboardText();
   if (text === null) return clipboardDenied();
   if (!text.trim()) return;
-  let json;
-  try { json = markdownToDocJSON(text); } catch (err) {
-    toast(t('Markdown illisible : {error}', { error: err?.message || err }), { kind: 'error' });
-    return;
-  }
-  const nodes = Array.isArray(json?.content) ? json.content : [];
-  if (!nodes.length) return;
   // In plain mode PlainGuard cancels this and asks to switch to rich mode, then retries.
-  tab.editor.chain().focus().insertContent(nodes).scrollIntoView().run();
+  tab.editor.view.focus();
+  if (tab.editor.state.selection.$from.parent.type.spec.code || !pasteMarkdownText(tab.editor.view, text)) tab.editor.view.pasteText(text);
 }
 
 /** Selected text, in document order: selected table cells are one range each, the last one clicked first. */
@@ -329,6 +325,8 @@ const COMMANDS = {
     else if (tab?.large) tab.large.textarea.select();
   },
   timeDate: () => insertPlainText(formatTimeDate()),
+  dictate: toggleDictation,
+  improve,
   insertLink: () => { if (getEditor()) services.toolbar?.openLinkDialog?.(); },
   font: () => services.settingsView?.open('font'),
   // Affichage

@@ -19,6 +19,8 @@ import { tableContextItems, convertToTableItems, keepCellSelection } from '../ed
 import { spellErrorAt, spellLanguage, forgetWord } from '../editor/ext/spellcheck.js';
 import { rankSuggestions } from '../editor/spellRank.js';
 import { getLastHighlightColor } from '../editor/createEditor.js';
+import { writingRange } from './writing.js';
+import { isDictating } from './dictation.js';
 
 const cmd = (name, ...args) => () => runCommand(name, ...args);
 
@@ -63,7 +65,7 @@ function fileMenu() {
     { label: t('Nouvel onglet'), icon: ico('newTab'), shortcut: 'Ctrl+T', action: cmd('newTab') },
     { label: t('Nouvelle fenêtre'), icon: ico('newWindow'), shortcut: 'Ctrl+N', action: cmd('newWindow') },
     { label: t('Ouvrir…'), icon: ico('open'), shortcut: 'Ctrl+O', action: cmd('open') },
-    { label: t('Fichiers récents'), icon: ico('history'), submenu: recentSubmenu() },
+    ...(getSetting('rememberRecent') ? [{ label: t('Fichiers récents'), icon: ico('history'), submenu: recentSubmenu() }] : []),
     'separator',
     { label: t('Enregistrer'), icon: ico('save'), shortcut: 'Ctrl+S', disabled: !tab, action: cmd('save') },
     { label: t('Enregistrer sous…'), icon: ico('saveAs'), shortcut: t('Ctrl+Maj+S'), disabled: !tab, action: cmd('saveAs') },
@@ -108,6 +110,7 @@ function editMenu() {
     { label: t('Rechercher…'), icon: ico('search'), shortcut: 'Ctrl+F', disabled: !any, action: cmd('find') },
     { label: t('Remplacer…'), icon: ico('replace'), shortcut: 'Ctrl+H', disabled: !any, action: cmd('replace') },
     'separator',
+    { label: t('Dictée'), icon: ico('mic'), shortcut: t('Ctrl+Maj+D'), checked: isDictating(), disabled: !any, action: cmd('dictate') },
     { label: t('Sélectionner tout'), icon: ico('selectAll'), shortcut: 'Ctrl+A', disabled: !any, action: cmd('selectAll') },
   ];
 }
@@ -370,6 +373,15 @@ export function editorContextItems(spell = null, ctx = null) {
     { label: t('Sélectionner tout'), icon: ico('selectAll'), shortcut: 'Ctrl+A', action: cmd('selectAll') },
   );
   items.push(...clip);
+
+  // « Corriger » / « Reformuler »: the selection, else the paragraph.
+  const range = writingRange(ed);
+  if (range) {
+    pushBlock(items, [
+      { label: range.selected ? t('Corriger') : t('Corriger le paragraphe'), icon: ico('spellcheck'), action: cmd('improve', 'correct') },
+      { label: range.selected ? t('Reformuler') : t('Reformuler le paragraphe'), icon: ico('rephrase'), action: cmd('improve', 'rephrase') },
+    ]);
+  }
 
   if (ed) pushBlock(items, [...extItems(renumberContextItems, ed, ctx), ...extItems(convertToTableItems, ed, ctx)]);
 

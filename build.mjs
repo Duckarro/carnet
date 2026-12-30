@@ -25,7 +25,7 @@ bundled.push(await esbuild.build({
 }));
 
 const options = {
-  entryPoints: { renderer: 'src/renderer/main.js' },
+  entryPoints: { renderer: 'src/renderer/main.js', recorder: 'src/renderer/audio/recorder.js' },
   outdir: 'dist',
   bundle: true,
   format: 'esm',

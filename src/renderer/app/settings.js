@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // Detailed colors per theme: { light: { <token id>: '#rrggbb' }, dark: { … } } (ids: THEME_TOKENS in app/theme.js)
   themeOverrides: Object.freeze({ light: Object.freeze({}), dark: Object.freeze({}) }),
   language: 'fr',             // UI language: 'fr' | 'en' (src/renderer/i18n.js). First launch: main.js saves Windows' one
+  titleCase: true,            // English interface: "Save As…" instead of "Save as…" (src/renderer/titleCase.js)
   fontFamily: IS_POSIX ? 'system-ui' : 'Segoe UI Variable Text',
   fontSize: 11,               // points (like Notepad); CSS px = pt * 4 / 3
   zoom: 100,                  // percent, 10..500
@@ -25,6 +26,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   autoUpdateCheck: true,      // ask GitHub for a newer version at startup (src/main/updater.js)
   showSpoilers: false,        // reveal all ||hidden|| text
   customIcons: Object.freeze({}), // { <icon name> (24 px) or <icon name>@16: path of the user's SVG or PNG file } — app/customIcons.js
+  rememberRecent: true,       // off: "Fichiers récents" is hidden, its list emptied and nothing is added to it
   recentFiles: [],            // most recent first, max 15 absolute paths
 });
 
@@ -118,7 +120,7 @@ export function onSettingsChange(cb) {
 }
 
 export function addRecentFile(path) {
-  if (!path) return;
+  if (!path || !getSetting('rememberRecent')) return;
   const list = [path, ...getSetting('recentFiles').filter((p) => p.toLowerCase() !== path.toLowerCase())].slice(0, 15);
   setSetting('recentFiles', list);
 }

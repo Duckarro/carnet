@@ -6,6 +6,7 @@ import { state, on, activeTab } from './state.js';
 import * as docs from './documents.js';
 import { runCommand, ZOOM_PRESETS, ZOOM_MIN, ZOOM_MAX } from './commands.js';
 import { rafThrottle, formatNumber } from './util.js';
+import { PACK_IDS, packState, packName, onPacks, showDownload } from './packs.js';
 import { t, tp, onLanguageChange } from '../i18n.js';
 
 /** Line-ending names (French source texts, shown through eolLabel()). */
@@ -45,6 +46,7 @@ export function createStatusBar(container) {
       <span class="sb-item sb-count"></span>
     </div>
     <div class="sb-group sb-end">
+      <button type="button" class="sb-item sb-btn sb-pack" hidden></button>
       <button type="button" class="sb-item sb-btn sb-lang" aria-haspopup="menu"></button>
       <button type="button" class="sb-item sb-btn sb-zoom" aria-haspopup="menu"></button>
       <button type="button" class="sb-item sb-btn sb-eol" aria-haspopup="menu"></button>
@@ -112,6 +114,20 @@ export function createStatusBar(container) {
   }
 
   const schedule = rafThrottle(update);
+
+  // A download going on in the background (dictation, correction): a click shows it.
+  const pack = $('.sb-pack');
+  const showPack = () => {
+    const s = PACK_IDS.map(packState).find((x) => x.status === 'downloading');
+    pack.hidden = !s;
+    if (!s) return;
+    pack.dataset.id = s.id;
+    pack.textContent = `${packName(s.id)} ${t('{n} %', { n: s.percent || 0 })}`;
+    pack.title = t('Téléchargement');
+  };
+  pack.addEventListener('click', () => showDownload(pack.dataset.id));
+  onPacks(showPack);
+  onLanguageChange(showPack);
 
   lang.addEventListener('click', () => {
     const tab = activeTab();
