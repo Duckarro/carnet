@@ -19,7 +19,7 @@ export function sizeText(bytes) {
   return mb < 1000 ? t('{n} Mo', { n: formatNumber(Math.round(mb)) }) : t('{n} Go', { n: formatNumber(Math.round(mb / 100) / 10) });
 }
 
-export const packName = (id) => (id === 'dictation' ? t('Dictée') : t('Correction et reformulation'));
+export const packName = (id) => (id === 'dictation' ? t('Dictée') : t('Correction, reformulation et traduction'));
 
 const ERRORS = {
   network: 'Le téléchargement a été interrompu. Vérifiez votre connexion.',
@@ -66,7 +66,7 @@ export async function ensurePack(id) {
       title: packName(id),
       message: `${id === 'dictation'
         ? t("Parlez, Carnet écrit. Pour cela, il doit d'abord télécharger un modèle de reconnaissance vocale ({size}), une seule fois.", { size: sizeText(packState(id).size) })
-        : t("Pour corriger et reformuler vos textes, Carnet doit d'abord télécharger un modèle de langue ({size}), une seule fois.", { size: sizeText(packState(id).size) })}\n\n${
+        : t("Pour corriger, reformuler et traduire vos textes, Carnet doit d'abord télécharger un modèle de langue ({size}), une seule fois.", { size: sizeText(packState(id).size) })}\n\n${
         id === 'dictation'
           ? t("C'est gratuit et sans limite. Votre voix reste sur votre ordinateur.")
           : t("C'est gratuit et sans limite. Vos textes restent sur votre ordinateur.")}`,

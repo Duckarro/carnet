@@ -22,6 +22,7 @@ import S_format_h2 from '@material-symbols/svg-400/rounded/format_h2.svg';
 import S_format_h3 from '@material-symbols/svg-400/rounded/format_h3.svg';
 import S_horizontal_rule from '@material-symbols/svg-400/rounded/horizontal_rule.svg';
 import S_imagesearch_roller from '@material-symbols/svg-400/rounded/imagesearch_roller.svg';
+import S_translate from '@material-symbols/svg-400/rounded/translate.svg';
 import S_mic from '@material-symbols/svg-400/rounded/mic.svg';
 import S_edit_note from '@material-symbols/svg-400/rounded/edit_note.svg';
 import S_redo from '@material-symbols/svg-400/rounded/redo.svg';
@@ -201,6 +202,7 @@ const SOURCES = {
   spellcheck: C_spellcheck,
   mic: tight(S_mic),
   rephrase: tight(S_edit_note),
+  translate: tight(S_translate),
   dictionaryAdd: C_box_add,
   dictionary: C_box,
   link: C_link,
@@ -453,6 +455,7 @@ const ACCENTS = {
   spellcheck: { sub: [5] }, // the check mark
   mic: { sub: [2] }, // the stand
   rephrase: { sub: [3, 4, 5, 6] }, // the pencil
+  translate: { sub: [0, 2] }, // the A
   keyboard: null,
   globe: { sub: [0, 1] }, // the central meridian
   info: { sub: [0] }, // the dot

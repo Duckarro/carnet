@@ -24,12 +24,12 @@ export function collectPieces(doc, from, to, { keepHidden = false } = {}) {
     node.forEach((n) => { if (n.isText && !isHidden(n) && LETTER.test(n.text)) clear = true; });
     node.forEach((child, offset) => {
       const at = start + offset;
-      if (!child.isText || child.marks.some((m) => m.type.name === 'code') || (keepHidden && clear && isHidden(child))) { units.push({ from: at, to: at + child.nodeSize, fixed: true }); return; }
+      if (!child.isText || child.marks.some((m) => m.type.name === 'code') || (keepHidden && clear && isHidden(child))) { units.push({ from: at, to: at + child.nodeSize, fixed: true, label: isHidden(child) ? '' : child.text ?? child.attrs.href ?? '' }); return; }
       const hidden = isHidden(child);
       let last = 0;
       for (const m of child.text.matchAll(URL_RE)) {
         if (m.index > last) units.push({ text: child.text.slice(last, m.index), from: at + last, to: at + m.index, hidden, marks: child.marks });
-        units.push({ from: at + m.index, to: at + m.index + m[0].length, fixed: true });
+        units.push({ from: at + m.index, to: at + m.index + m[0].length, fixed: true, label: isHidden(child) ? '' : m[0] });
         last = m.index + m[0].length;
       }
       if (last < child.text.length) units.push({ text: child.text.slice(last), from: at + last, to: at + child.text.length, hidden, marks: child.marks });
@@ -37,14 +37,22 @@ export function collectPieces(doc, from, to, { keepHidden = false } = {}) {
     const flat = node.textBetween(0, node.content.size, ' ', '\ufffc');
     let a = Math.max(0, from - start);
     let b = Math.min(node.content.size, to - start);
-    const word = (i) => i >= 0 && i < flat.length && /[\p{L}\p{N}'’-]/u.test(flat[i]);
+    // Chinese, Japanese and Thai don't separate words: the selection is taken as it is.
+    const word = (i) => i >= 0 && i < flat.length && /[\p{L}\p{N}'’-]/u.test(flat[i]) && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}ー]/u.test(flat[i]);
+    // A link or a piece of code is taken whole or left out.
+    const inside = (i) => units.find((u) => u.fixed && u.from - start < i && i < u.to - start);
     if (a < b) {
       while (word(a - 1) && word(a)) a -= 1;
       while (word(b - 1) && word(b)) b += 1;
     }
     while (a < b && /\s/.test(flat[a])) a += 1;
     while (b > a && /\s/.test(flat[b - 1])) b -= 1;
-    for (const [x, y] of cuts(flat, a, b)) {
+    if (a < b) {
+      a = (inside(a)?.from ?? start + a) - start;
+      b = (inside(b)?.to ?? start + b) - start;
+    }
+    const whole = (i, low) => { const u = inside(i); return !u ? i : (u.from - start > low ? u.from : u.to) - start; };
+    for (const [x, y] of cuts(flat, a, b, whole)) {
       const piece = makePiece(units, start + x, start + y, flat.slice(x, y));
       if (LETTER.test(piece.parts.map((p) => (p.fixed ? '' : p.text)).join(''))) out.push(piece);
     }
@@ -53,16 +61,17 @@ export function collectPieces(doc, from, to, { keepHidden = false } = {}) {
   return out;
 }
 
-/** [a, b] cut at ends of sentences when it is long. */
-function cuts(text, a, b) {
+/** [a, b] cut at ends of sentences when it is long. whole(i, low): `i`, moved out of a link or of code. */
+function cuts(text, a, b, whole) {
   const out = [];
   let x = a;
   while (b - x > MAX_PIECE) {
     const slice = text.slice(x, x + MAX_PIECE);
     let at = -1;
-    for (const m of slice.matchAll(/[.!?…]["»”')]*\s+/g)) at = m.index + m[0].length;
+    for (const m of slice.matchAll(/[.!?…]["»”')]*\s+|[。！？][」』”）]*/g)) at = m.index + m[0].length;
     if (at < MAX_PIECE / 3) at = slice.lastIndexOf(' ') + 1;
-    if (at <= 0) at = MAX_PIECE;
+    if (at < MAX_PIECE / 3) at = MAX_PIECE;
+    at = Math.min(b, whole(x + at, x)) - x;
     let end = x + at;
     while (end > x && /\s/.test(text[end - 1])) end -= 1;
     out.push([x, end]);
@@ -79,7 +88,7 @@ function makePiece(units, from, to, source) {
     const a = Math.max(from, u.from);
     const b = Math.min(to, u.to);
     if (a >= b) continue;
-    if (u.fixed) { n += 1; parts.push({ text: `⟦${n}⟧`, from: u.from, to: u.to, fixed: true }); } else {
+    if (u.fixed) { n += 1; parts.push({ text: `⟦${n}⟧`, from: u.from, to: u.to, fixed: true, label: u.label }); } else {
       parts.push({ text: u.text.slice(a - u.from, b - u.from), from: a, to: b, hidden: u.hidden, marks: u.marks });
     }
   }
@@ -117,7 +126,7 @@ export function applyChange(tr, { from, to, text, marks }) {
   else tr.insertText(text, from, to);
 }
 
-export const requestText = (pieces) => pieces.map((p) => p.text).join('\n');
+export const requestText = (pieces) => pieces.map((p) => p.sent ?? p.text).join('\n');
 
 /** The answer of a request cut back into one text per piece, or null when its lines are not the ones sent. */
 export function splitAnswer(answer, pieces) {
@@ -130,6 +139,7 @@ export function splitAnswer(answer, pieces) {
 /** False for an answer that lost a link, says something else than the text, or is far too short or long. */
 export function acceptable(piece, answer, task) {
   if (!answer || /<\|?(?:channel|think|turn)|<unused/i.test(answer)) return false;
+  if (task === 'translate') return answer.length <= piece.text.length * 7 + 60 && translated(piece, answer) !== null;
   const marks = (s) => (s.match(/⟦\d+⟧/g) || []).join();
   if (marks(piece.text) !== marks(answer)) return false;
   const n = piece.text.length;
@@ -257,4 +267,85 @@ export function changesFor(piece, answer) {
     }
     return list;
   }
+}
+
+// ---- « Traduire »: the whole piece is replaced. Words move and none is left to compare, so the model is shown where the
+// formatting is, as numbered tags: « le <1>chat</1> noir » → « the black <1>cat</1> ».
+
+const sameMarks = (a, b) => a.length === b.length && a.every((m, i) => m.eq(b[i]));
+const clearText = (p) => !p.fixed;
+/** « ⟦1 npm start⟧ »: knowing what a mark stands for helps to choose the words around it. */
+const named = (p) => {
+  const label = p.label.replace(/^[a-z]+:\/\/+(?:www\.)?/i, '').replace(/[?#].*$/, '').split(/[\\/]/).filter(Boolean);
+  const name = (/^[a-z]+:\/\//i.test(p.label) ? label[0] : label.at(-1) || '')?.replace(/[⟦⟧<>\s]+/g, ' ').trim().slice(0, 40) || '';
+  return name ? p.text.replace('⟧', ` ${name}⟧`) : p.text;
+};
+
+/** Text to translate, with its tags, in piece.sent. plain: without them (they were lost). False when it can't be sent. */
+export function prepareTranslation(piece, { plain = false } = {}) {
+  const parts = piece.parts.filter(clearText);
+  // The formatting of most of the text needs no tag.
+  const groups = [];
+  for (const p of parts) {
+    const g = groups.find((x) => sameMarks(x.marks, p.marks));
+    if (g) g.size += p.text.length; else groups.push({ marks: p.marks, size: p.text.length });
+  }
+  piece.base = groups.reduce((a, b) => (b.size > a.size ? b : a)).marks;
+  piece.tags = [];
+  // Tags written in the text itself: ours have the next numbers.
+  piece.first = Math.max(0, ...[...piece.text.matchAll(/<\/?(\d{1,4})>/g)].map((m) => Number(m[1])));
+  if (plain) {
+    // Never at the price of a spoiler: hidden words would come out in clear.
+    if (parts.some((p) => p.hidden) && parts.some((p) => !p.hidden)) return false;
+    piece.sent = piece.parts.map((p) => (p.fixed ? named(p) : p.text)).join('');
+    return true;
+  }
+  piece.sent = piece.parts.map((p) => {
+    if (p.fixed) return named(p);
+    if (sameMarks(p.marks, piece.base) || !p.text.trim()) return p.text;
+    piece.tags.push(p.marks);
+    const [, lead, words, tail] = /^(\s*)([^]*?)(\s*)$/.exec(p.text);
+    const n = piece.first + piece.tags.length;
+    return `${lead}<${n}>${words}</${n}>${tail}`;
+  }).join('');
+  return true;
+}
+
+/** The answer as [{ text, marks } | { from, to } (link, file or code of the document)], or null when a mark or a tag was
+ * lost, repeated or crossed. */
+export function translated(piece, answer) {
+  const fixed = piece.parts.filter((p) => p.fixed);
+  const out = [];
+  const seen = new Set();
+  let open = 0;
+  let last = 0;
+  let filled = 0; // out.length when the tag was opened
+  const text = (s) => { if (s) out.push({ text: s, marks: open ? piece.tags[open - 1] : piece.base }); };
+  const mark = piece.tags.length ? /⟦(\d+)(?: [^⟧]*)?⟧|<(\/?)(\d{1,5})>/g : /⟦(\d+)(?: [^⟧]*)?⟧/g;
+  for (const m of answer.matchAll(mark)) {
+    const tag = Number(m[3]) - piece.first;
+    if (m[3] && !piece.tags[tag - 1]) {
+      if (tag > 0) return null;
+      continue; // written in the text
+    }
+    text(answer.slice(last, m.index));
+    last = m.index + m[0].length;
+    const id = m[1] ? `⟦${m[1]}` : m[0];
+    if (seen.has(id)) return null;
+    seen.add(id);
+    if (m[1]) {
+      const p = fixed[m[1] - 1];
+      if (!p) return null;
+      out.push({ from: p.from, to: p.to });
+    } else if (m[2]) {
+      if (open !== tag || out.length === filled) return null;
+      open = 0;
+    } else {
+      if (open) return null;
+      open = tag;
+      filled = out.length;
+    }
+  }
+  text(answer.slice(last));
+  return open || seen.size !== fixed.length + 2 * piece.tags.length ? null : out;
 }

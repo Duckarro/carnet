@@ -4,8 +4,9 @@
 
 A notepad for Windows 11 that stays close to the official Notepad and adds formatting: bold, headings, lists,
 checklists, tables, code blocks, spoilers, highlighting, collapsible dividers and groups, links and files shown as
-buttons, and a French / English spell checker. It can also write what you say, and correct or rephrase a text, with
-models that run on your computer. Markdown files (`.md`) open with their formatting and stay `.md` files.
+buttons, and a French / English spell checker. It can also write what you say, and correct,
+rephrase or translate a text, with models that run on your computer. Markdown files (`.md`) open with their formatting
+and stay `.md` files.
 
 The interface is available in English and French (Settings › Language).
 
@@ -21,11 +22,12 @@ Later updates are installed from the application itself.
 - Carnet connects to the Internet in three cases only:
   - to read the title and icon of a web page linked in a document (can be turned off in the settings);
   - to ask GitHub whether a newer version exists (can be turned off in the settings);
-  - to download, after a click, an update or the files of the dictation (682 MB) and of the correction (4.3 GB). They come
-    from GitHub, npm and Hugging Face, and their checksums are verified.
+  - to download, after a click, an update or the files of the dictation (682 MB) and of the correction and
+    translation (4.3 GB). They come from GitHub, npm and Hugging Face, and their checksums are verified.
 - The installers are built by GitHub from the code in this repository
   ([release.yml](.github/workflows/release.yml)), not on a personal computer.
-- The spell checker, the dictation and the correction work offline: neither your voice nor your text is sent anywhere.
+- The spell checker, the dictation, the correction and the translation work offline: neither your voice nor your
+  text is sent anywhere.
 
 ## Build
 

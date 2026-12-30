@@ -76,6 +76,8 @@ export default {
   'Corriger le paragraphe': 'Correct paragraph',
   'Reformuler': 'Rephrase',
   'Reformuler le paragraphe': 'Rephrase paragraph',
+  'Traduire': 'Translate',
+  'Traduire le paragraphe': 'Translate paragraph',
 
   // Clipboard commands
   "Impossible d'accéder au Presse-papiers depuis le menu. Utilisez Ctrl+V.": 'Cannot access the clipboard from the menu. Use Ctrl+V.',

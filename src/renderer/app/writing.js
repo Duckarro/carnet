@@ -1,4 +1,4 @@
-// « Corriger » and « Reformuler » of the document's context menu: the selection, or the paragraph of the caret, goes
+// « Corriger », « Reformuler » and « Traduire » of the document's context menu: the selection, or the paragraph of the caret, goes
 // through the language model on this computer (src/main/writing.js), then only the words that differ are replaced, in one
 // step to undo. The changed words stay marked until the next edit.
 import { closeHistory } from '@tiptap/pm/history';
@@ -13,7 +13,7 @@ import { detectTextLanguage } from '../editor/spellRank.js';
 import { formatNumber } from './util.js';
 import { isDictating, stopDictation } from './dictation.js';
 import { ensurePack } from './packs.js';
-import { collectPieces, makeRequests, requestText, splitAnswer, acceptable, changesFor, applyChange, hiddenMoved } from '../editor/rewrite.js';
+import { collectPieces, makeRequests, requestText, splitAnswer, acceptable, changesFor, applyChange, hiddenMoved, prepareTranslation, translated } from '../editor/rewrite.js';
 import { setRewriteMarks, withRewriteMarks, clearRewriteMarks, rewriteRanges } from '../editor/ext/rewriteMarks.js';
 
 let job = null; // { stopped, stop() } while the model works
@@ -30,7 +30,12 @@ export function writingRange(ed) {
     ? { ranges: [{ from: $from.start(), to: $from.end() }], selected: false } : null;
 }
 
-const running = (task, percent) => (task === 'correct' ? t('Correction…') : t('Reformulation…')) + (percent > 0 ? ` ${t('{n} %', { n: percent })}` : '');
+/** Languages of « Traduire », in the order of the menu. The names sent to the model: src/main/writing.js. */
+export const TRANSLATE_TO = Object.freeze({
+  en: 'Anglais', fr: 'Français', de: 'Allemand', zh: 'Chinois', ko: 'Coréen', es: 'Espagnol', it: 'Italien', ja: 'Japonais', nl: 'Néerlandais', pl: 'Polonais', pt: 'Portugais', ru: 'Russe', tr: 'Turc', uk: 'Ukrainien',
+});
+
+const running = (task, percent) => ({ correct: t('Correction…'), rephrase: t('Reformulation…'), translate: t('Traduction…') })[task] + (percent > 0 ? ` ${t('{n} %', { n: percent })}` : '');
 
 // Frequent words of other languages that are neither French nor English.
 const OTHERS = new Set('el los las una por con para pero como muy está del más gli che di è sono della nel anche não uma um os do da em mais der das und ist nicht ein eine mit für ich auf sie het een van en niet dat ik voor och att det som är jest się nie'.split(' '));
@@ -56,18 +61,23 @@ function around(doc, from, to) {
 
 /** One request, then piece by piece when the answer does not line up. → [text | null] */
 async function askFor(me, task, pieces, again) {
-  const res = await bridge.writingRun({ task, text: requestText(pieces), lang: me.lang, again });
+  const res = await bridge.writingRun({ task, text: requestText(pieces), lang: me.lang, target: me.target, again });
   if (me.stopped || res?.error) throw Object.assign(new Error(res?.error || 'stopped'), { code: me.stopped ? 'stopped' : res.error });
   const texts = res.whole ? splitAnswer(res.text, pieces) : null;
   const good = pieces.map((p, i) => (texts && acceptable(p, texts[i], task) ? texts[i] : null));
   if (pieces.length > 1) {
     for (let i = 0; i < pieces.length; i += 1) if (good[i] === null) [good[i]] = await askFor(me, task, [pieces[i]], again);
   }
+  if (task === 'translate' && pieces.length === 1 && good[0] === null) {
+    // A link or a tag was lost: another try, then without the formatting.
+    if (!again) return askFor(me, task, pieces, true);
+    if (pieces[0].tags.length && prepareTranslation(pieces[0], { plain: true })) return askFor(me, task, pieces, true);
+  }
   return good;
 }
 
-/** task: 'correct' | 'rephrase'. again: another wording, of the same `range` of the same editor. */
-export async function improve(task, { ed = activeTab()?.editor, range = null, again = false } = {}) {
+/** task: 'correct' | 'rephrase' | 'translate' (into `target`, an id of TRANSLATE_TO). again: another wording, of the same `range` of the same editor. */
+export async function improve(task, { ed = activeTab()?.editor, range = null, again = false, target = '' } = {}) {
   if (!ed || ed.isDestroyed) return;
   if (job) { toast(t('Une modification est déjà en cours.'), { kind: 'info' }); return; }
   if (!(await ensurePack('writing')) || ed.isDestroyed || job) return;
@@ -79,8 +89,9 @@ export async function improve(task, { ed = activeTab()?.editor, range = null, ag
   const start = ed.state.doc;
   const tab = activeTab();
   if (tab?.editor === ed) ed.view.focus(); // the menu had the focus: what is typed now goes in the text
-  const me = { stopped: false, lang: writingLanguage(pieces.map((p) => p.text).join('\n').slice(0, 8000), tab?.editor === ed ? docs.documentLanguage(tab)?.lang : '') };
-  pieces.forEach((p) => { p.around = around(ed.state.doc, p.from, p.to); });
+  if (task === 'translate') pieces.forEach((p) => prepareTranslation(p));
+  const me = { stopped: false, target, lang: writingLanguage(pieces.map((p) => p.text).join('\n').slice(0, 8000), tab?.editor === ed ? docs.documentLanguage(tab)?.lang : '') };
+  pieces.forEach((p) => { p.around = around(start, p.from, p.to); p.content = start.slice(p.from, p.to).content; });
   // The range follows what is typed meanwhile (« Autre version »).
   let ranges = r.ranges;
   const follow = ({ transaction }) => { if (transaction.docChanged) ranges = ranges.map(({ from, to }) => ({ from: transaction.mapping.map(from, 1), to: transaction.mapping.map(to, -1) })); };
@@ -121,7 +132,7 @@ export async function improve(task, { ed = activeTab()?.editor, range = null, ag
       const texts = await askFor(me, task, request, again);
       for (let i = 0; i < request.length; i += 1) {
         const p = request[i];
-        if (texts[i] === null || !hiddenMoved(p, texts[i])) continue;
+        if (task === 'translate' || texts[i] === null || !hiddenMoved(p, texts[i])) continue;
         // Hidden text could come out in clear: once more without showing it to the model.
         const [q] = collectPieces(start, p.from, p.to, { keepHidden: true });
         if (!q || q.from !== p.from || q.to !== p.to || hiddenMoved(q, q.text)) { texts[i] = null; continue; }
@@ -142,10 +153,10 @@ export async function improve(task, { ed = activeTab()?.editor, range = null, ag
     } else if (failed) toast(t("Le texte n'a pas pu être modifié. Réessayez."), { kind: 'error' });
     return;
   }
-  apply(ed, task, pieces, answers, { ranges });
+  apply(ed, task, pieces, answers, { ranges }, target);
 }
 
-function apply(ed, task, pieces, answers, range) {
+function apply(ed, task, pieces, answers, range, target) {
   const now = rewriteRanges(ed.state);
   const { doc } = ed.state;
   const read = (d, from, to) => d.textBetween(from, to, '\n', '\ufffc');
@@ -156,12 +167,21 @@ function apply(ed, task, pieces, answers, range) {
     // Something was typed in this part meanwhile: it is left alone.
     if (answers[id] === null || !at || at.to - at.from !== p.to - p.from || read(doc, at.from, at.to) !== p.source || around(doc, at.from, at.to) !== p.around) { skipped += 1; return; }
     const shift = at.from - p.from;
+    if (task === 'translate') {
+      if (answers[id] === p.sent) return;
+      if (!doc.slice(at.from, at.to).content.eq(p.content)) { skipped += 1; return; } // bold, spoiler… added meanwhile
+      const nodes = translated(p, answers[id]).flatMap((x) => (x.text ? [doc.type.schema.text(x.text, x.marks)] : [...doc.slice(x.from + shift, x.to + shift).content.content]));
+      // A long paragraph without spaces was cut in two.
+      if (pieces[id - 1]?.to === p.from && !['zh', 'ja'].includes(target)) nodes.unshift(doc.type.schema.text(' ', p.base));
+      changes.push({ from: at.from, to: at.to, nodes, size: nodes.reduce((n, x) => n + x.nodeSize, 0) });
+      return;
+    }
     for (const c of changesFor(p, answers[id])) changes.push({ ...c, from: c.from + shift, to: c.to + shift });
   });
   if (!changes.length) {
     clearRewriteMarks(ed);
     if (skipped) toast(t("Le texte n'a pas pu être modifié. Réessayez."), { kind: 'error' });
-    else toast(task === 'correct' ? t('Aucune faute trouvée.') : t('Rien à reformuler.'), { kind: 'success' });
+    else toast({ correct: t('Aucune faute trouvée.'), rephrase: t('Rien à reformuler.'), translate: t('Rien à traduire.') }[task], { kind: 'success' });
     return;
   }
   const { tr } = ed.state;
@@ -169,12 +189,23 @@ function apply(ed, task, pieces, answers, range) {
   let shift = 0;
   for (const c of changes) {
     const from = c.from + shift;
+    if (c.nodes) {
+      tr.replaceWith(from, c.to + shift, c.nodes);
+      shift += c.size - (c.to - c.from);
+      continue;
+    }
     applyChange(tr, { ...c, from, to: c.to + shift });
     if (c.text.trim()) marks.push({ from, to: from + c.text.length, cls: 'rw-changed' });
     shift += c.text.length - (c.to - c.from);
   }
-  // A selection would hide the marks. Undoing brings it back.
-  tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(ed.state.selection.to)), -1));
+  const { selection } = ed.state;
+  if (task !== 'translate') {
+    // A selection would hide the marks. Undoing brings it back.
+    tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(selection.to)), -1));
+  } else if (selection instanceof TextSelection && !selection.empty) {
+    // The translation stays selected: ready to be copied.
+    tr.setSelection(TextSelection.create(tr.doc, Math.min(tr.mapping.map(selection.from, -1), changes[0].from), Math.max(tr.mapping.map(selection.to, 1), changes.at(-1).to + shift)));
+  }
   const original = ed.state.doc;
   // Without the focus, the page would keep showing the old selection.
   if (document.activeElement === document.body && activeTab()?.editor === ed) ed.view.focus();
@@ -194,7 +225,8 @@ function apply(ed, task, pieces, answers, range) {
   const n = changes.length;
   pill = showPill({
     iconName: 'check',
-    text: task === 'correct' ? tp(n, '{n} correction', '{n} corrections', { n: formatNumber(n) }) : t('Texte reformulé'),
+    text: task === 'correct' ? tp(n, '{n} correction', '{n} corrections', { n: formatNumber(n) })
+      : task === 'rephrase' ? t('Texte reformulé') : skipped ? t('Texte traduit en partie') : t('Texte traduit'),
     buttons: [
       { label: t('Annuler la modification'), run: () => { undo(); ed.commands.focus(); } },
       ...(task === 'rephrase' ? [{ label: t('Autre version'), run: () => { undo(); improve(task, { ed, range, again: true }); } }] : []),

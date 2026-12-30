@@ -19,7 +19,7 @@ import { tableContextItems, convertToTableItems, keepCellSelection } from '../ed
 import { spellErrorAt, spellLanguage, forgetWord } from '../editor/ext/spellcheck.js';
 import { rankSuggestions } from '../editor/spellRank.js';
 import { getLastHighlightColor } from '../editor/createEditor.js';
-import { writingRange } from './writing.js';
+import { writingRange, TRANSLATE_TO } from './writing.js';
 import { isDictating } from './dictation.js';
 
 const cmd = (name, ...args) => () => runCommand(name, ...args);
@@ -44,6 +44,13 @@ function can(ed, name) {
 }
 
 // ---- menu definitions -------------------------------------------------------------------------
+
+/** « Traduire »: English and French first, the others by name. */
+function languages() {
+  const [first, second, ...others] = Object.entries(TRANSLATE_TO)
+    .map(([target, name]) => ({ label: t(name), action: cmd('improve', 'translate', { target }) }));
+  return [first, second, 'separator', ...others.sort((a, b) => a.label.localeCompare(b.label))];
+}
 
 function recentSubmenu() {
   const list = (getSetting('recentFiles') || []).filter(Boolean);
@@ -374,12 +381,13 @@ export function editorContextItems(spell = null, ctx = null) {
   );
   items.push(...clip);
 
-  // « Corriger » / « Reformuler »: the selection, else the paragraph.
+  // « Corriger » / « Reformuler » / « Traduire »: the selection, else the paragraph.
   const range = writingRange(ed);
   if (range) {
     pushBlock(items, [
       { label: range.selected ? t('Corriger') : t('Corriger le paragraphe'), icon: ico('spellcheck'), action: cmd('improve', 'correct') },
       { label: range.selected ? t('Reformuler') : t('Reformuler le paragraphe'), icon: ico('rephrase'), action: cmd('improve', 'rephrase') },
+      { label: range.selected ? t('Traduire') : t('Traduire le paragraphe'), icon: ico('translate'), submenu: languages() },
     ]);
   }
 

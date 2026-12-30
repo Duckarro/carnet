@@ -130,6 +130,7 @@ import tableConvert_ from '../assets/icons/16/tableConvert.svg';
 import text_ from '../assets/icons/16/text.svg';
 import textFormat_ from '../assets/icons/16/textFormat.svg';
 import theme_ from '../assets/icons/16/theme.svg';
+import translate_ from '../assets/icons/16/translate.svg';
 import trash_ from '../assets/icons/16/trash.svg';
 import underline_ from '../assets/icons/16/underline.svg';
 import undo_ from '../assets/icons/16/undo.svg';
@@ -277,6 +278,7 @@ export const SMALL_ICONS = {
   text: text_,
   textFormat: textFormat_,
   theme: theme_,
+  translate: translate_,
   trash: trash_,
   underline: underline_,
   undo: undo_,

@@ -7,6 +7,8 @@
 - Correct and Rephrase: right-click a selection or a paragraph to fix its mistakes or say it differently. Links and
   formatting are kept, the changed words are highlighted, and one click undoes everything. It is free, unlimited, and
   runs on your computer. The first use downloads a 4.3 GB model; a graphics card is recommended.
+- Translate: in the same menu, turn a selection or a paragraph into one of 14 languages, on your computer too and with
+  the same model. Bold text, links and spoilers stay on the right words.
 - Paste recognizes Markdown: text copied as Markdown is pasted with its formatting, any other text as it is.
   Ctrl+Shift+V always pastes plain text.
 - The window can be moved by grabbing the whole free part of the tab bar and the menu bar.

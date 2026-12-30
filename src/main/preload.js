@@ -89,8 +89,8 @@ contextBridge.exposeInMainWorld('carnet', {
   dictationStop: () => invoke('dictation:stop'),
   dictationSettings: () => ipcRenderer.send('dictation:settings'),
   onDictation: (cb) => on('dictation:event', cb),
-  // « Corriger » / « Reformuler » (src/main/writing.js): { task, text, lang, again? } → { text, whole } | { error }.
-  writingRun: (req) => invoke('writing:run', { task: String(req?.task), text: String(req?.text ?? ''), lang: String(req?.lang ?? ''), again: !!req?.again }),
+  // « Corriger » / « Reformuler » (src/main/writing.js): { task, text, lang, target?, again? } → { text, whole } | { error }.
+  writingRun: (req) => invoke('writing:run', { task: String(req?.task), text: String(req?.text ?? ''), lang: String(req?.lang ?? ''), target: String(req?.target ?? ''), again: !!req?.again }),
   writingStop: () => ipcRenderer.send('writing:stop'),
   onWritingProgress: (cb) => on('writing:progress', cb),
   // UI language ('fr' | 'en'), fire and forget: main's native dialogs and error texts follow it.
