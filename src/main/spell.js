@@ -116,4 +116,13 @@ function register({ ipcMain, winOf }) {
   }, false));
 }
 
-module.exports = { register, check, suggest };
+/**
+ * Chromium's checker is never used, but on Linux it would download a dictionary for each session at the first launch.
+ * To call as soon as the session exists. The personal dictionary keeps working.
+ */
+function stopBuiltIn(ses) {
+  ses.setSpellCheckerDictionaryDownloadURL('http://127.0.0.1:9/');
+  ses.setSpellCheckerLanguages([]);
+}
+
+module.exports = { stopBuiltIn, register, check, suggest };

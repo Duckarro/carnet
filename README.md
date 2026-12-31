@@ -15,8 +15,12 @@ Download **Carnet-Setup-x.y.z.exe** from the [latest release](../../releases/lat
 The application is not signed, so Windows shows a warning (choose "More info", then "Run anyway").
 Later updates are installed from the application itself.
 
-On Linux (x64), download the **.deb** package (Debian, Ubuntu) or the **.AppImage** file (make it executable, then run
-it). This version is newer and less tested than the Windows one. There is no macOS version yet.
+On Linux (x64), download the **.deb** package (Debian, Ubuntu) or, on other systems, the **.AppImage** file (make it
+executable, then run it; it needs FUSE 2, often a package named `libfuse2`). This version is newer and less tested than
+the Windows one. There is no macOS version yet.
+
+Uninstalling Carnet does not remove the files downloaded for the dictation and the correction: delete them first in
+Settings › Dictation And Writing.
 
 ## Privacy and security
 

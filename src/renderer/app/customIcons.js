@@ -30,8 +30,36 @@ const COLORFUL = 40; // gap between the strongest and the weakest channel from w
 const PX = { mm: 96 / 25.4, cm: 96 / 2.54, in: 96, pt: 4 / 3, pc: 16 };
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-/** Style text without anything that could load a file. */
-const safeCss = (s) => String(s).replace(/@import[^;]*;?/gi, '').replace(/url\(\s*(?!["']?#)[^)]*\)/gi, 'none');
+/** A value that can't load a file (an address in the drawing itself, url(#…), is fine). A drawing never needs an escape. */
+const harmless = (v) => !/[\\@]|url\(\s*(?!["']?#)|(?:image|image-set|src|cross-fade|element|paint)\(/i.test(v);
+const STYLED = [...COPIED.filter((n) => n !== 'class'), 'mask-image', 'mask-type', 'transform-origin', 'transform-box',
+  'd', 'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height'];
+
+/** The drawing properties of a style, as text. The browser has parsed it: nothing is hidden in comments or escapes. */
+function safeDeclarations(style) {
+  let out = '';
+  for (const name of [...STYLED, ...[...style].filter((n) => /^--[\w-]+$/.test(n))]) {
+    const value = style.getPropertyValue(name);
+    if (value && harmless(value)) out += `${name}: ${value}${style.getPropertyPriority(name) ? ' !important' : ''}; `;
+  }
+  return out;
+}
+/** A <style> with its plain rules only. A sheet made this way loads nothing and ignores @import. */
+function safeSheet(text) {
+  const sheet = new CSSStyleSheet();
+  try { sheet.replaceSync(text); } catch { return ''; }
+  const write = (rules) => [...rules].map((r) => {
+    if (r instanceof CSSMediaRule) return matchMedia(r.media.mediaText).matches ? write(r.cssRules) : '';
+    return r instanceof CSSStyleRule ? `${r.selectorText} { ${safeDeclarations(r.style)}}\n` : '';
+  }).join('');
+  return write(sheet.cssRules);
+}
+function safeInline(text) {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync('a {}');
+  sheet.cssRules[0].style.cssText = text;
+  return safeDeclarations(sheet.cssRules[0].style);
+}
 const refOf = (s) => /url\(\s*["']?#([^"')]+)["']?\s*\)/.exec(String(s || ''))?.[1] || null;
 const tooBig = () => new Error('too many elements');
 
@@ -61,8 +89,11 @@ function safeCopy(original, viewBox) {
   const make = (tag, source, names) => {
     if ((left -= 1) < 0) throw tooBig();
     const el = document.createElementNS(NS, tag);
-    for (const name of names) if (source.hasAttribute(name)) el.setAttribute(name, safeCss(source.getAttribute(name)));
-    if (source.hasAttribute('style')) el.setAttribute('style', safeCss(source.getAttribute('style')));
+    for (const name of names) {
+      const value = source.getAttribute(name);
+      if (value !== null && (name === 'class' || harmless(value))) el.setAttribute(name, value);
+    }
+    if (source.hasAttribute('style')) el.setAttribute('style', safeInline(source.getAttribute('style')));
     return el;
   };
   const moved = (parent, transform) => {
@@ -76,7 +107,7 @@ function safeCopy(original, viewBox) {
     if (depth > MAX_DEPTH) return null;
     if (tag === 'style') {
       const style = document.createElementNS(NS, 'style');
-      style.textContent = safeCss(source.textContent);
+      style.textContent = safeSheet(source.textContent);
       return style;
     }
     if (GEOMETRY[tag]) return make(tag, source, [...COPIED, ...GEOMETRY[tag]]);

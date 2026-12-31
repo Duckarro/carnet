@@ -34,6 +34,11 @@ const check = (name, ok, detail) => {
 // Out of sight, except on the build machines (GitHub sets CI).
 if (!process.env.CI) for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function noop() {};
 
+const dictionaries = [];
+app.on('session-created', (ses) => {
+  for (const name of ['initialized', 'download-begin', 'download-failure']) ses.on(`spellcheck-dictionary-${name}`, (_e, lang) => dictionaries.push(`${name} ${lang}`));
+});
+
 process.argv = [process.argv[0], root];
 app.on('browser-window-created', (_e, w) => {
   if (app.checking) return;
@@ -107,4 +112,5 @@ async function run(w, wc) {
   if (MAC) check('menu bar', Menu.getApplicationMenu()?.items.length === 3);
   await key(',', MAC ? ['meta'] : ['control', 'shift']);
   await shot('settings');
+  check('no dictionary downloaded by Chromium', !dictionaries.length, dictionaries);
 }

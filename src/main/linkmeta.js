@@ -405,6 +405,7 @@ function getSession() {
   // In-memory partition: no cookies from fetched sites are persisted, and the renderer's session
   // stays untouched. Consent cookies answer "reject all" so Google/YouTube serve real pages.
   netSession = session.fromPartition('carnet-linkmeta', { cache: true });
+  require('./spell').stopBuiltIn(netSession);
   // Never reach loopback / LAN / intranet hosts, whatever the URL, redirect or icon link says.
   guardRequest(netSession);
   const ua = (app.userAgentFallback || '').replace(/\s(?:Electron|carnet|Carnet)\/\S+/g, '');

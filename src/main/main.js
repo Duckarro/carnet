@@ -626,6 +626,7 @@ app.on('web-contents-created', (_e, contents) => {
 
 function setupSession() {
   const ses = session.defaultSession;
+  spell.stopBuiltIn(ses);
   ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
     // The microphone (never the camera), for the dictation.
     const audio = permission === 'media' && !!details && Array.isArray(details.mediaTypes) && details.mediaTypes.join() === 'audio';
@@ -862,27 +863,19 @@ function runSmokeTest(win) {
 
 /**
  * Reads the UI language from the saved renderer settings (state file 'settings', key 'language').
- * First launch (nothing saved at all): French when the system is displayed in French, English otherwise. It is
- * saved at once, for the renderer and the next launches. A copy already used without a saved language stays
- * in French, the former default.
+ * Never chosen (first launch, or a copy that was French only because it was the former default): French when the
+ * system is displayed in French, English otherwise. It is saved at once, for the renderer and the next launches.
  * Synchronous on purpose (a tiny file, read once): startup ordering stays exactly as before.
  */
 function loadSavedLanguage() {
-  if (isFirstLaunch()) {
-    const first = /^fr\b/i.test(app.getLocale()) ? 'fr' : 'en';
-    i18n.setLanguage(first);
-    files.writeStateSync('settings', { language: first });
-    return;
+  const settings = readSettingsSync();
+  if (typeof settings.language === 'string') { i18n.setLanguage(settings.language); return; }
+  const language = /^fr\b/i.test(app.getLocale()) ? 'fr' : 'en';
+  i18n.setLanguage(language);
+  // A damaged file is left to files.readState, which keeps it aside.
+  if (Object.keys(settings).length || !fs.existsSync(path.join(app.getPath('userData'), 'state', 'settings.json'))) {
+    files.writeStateSync('settings', { ...settings, language });
   }
-  const { language } = readSettingsSync();
-  if (typeof language === 'string') i18n.setLanguage(language);
-}
-
-/** No state file yet: Carnet was never used by this Windows user. */
-function isFirstLaunch() {
-  try {
-    return fs.readdirSync(path.join(app.getPath('userData'), 'state')).length === 0;
-  } catch (err) { return err.code === 'ENOENT'; }
 }
 
 /** The saved renderer settings ({} when there are none yet or they are unreadable). */
@@ -890,7 +883,7 @@ function readSettingsSync() {
   try {
     const file = path.join(app.getPath('userData'), 'state', 'settings.json');
     const saved = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
-    return saved && typeof saved === 'object' ? saved : {};
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
   } catch { return {}; }
 }
 
