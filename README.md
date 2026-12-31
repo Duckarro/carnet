@@ -2,11 +2,10 @@
 
 # Carnet
 
-A notepad for Windows 11 that stays close to the official Notepad and adds formatting: bold, headings, lists,
+A notepad for Windows 11 (and Linux) that stays close to the official Notepad and adds formatting: bold, headings, lists,
 checklists, tables, code blocks, spoilers, highlighting, collapsible dividers and groups, links and files shown as
-buttons, and a French / English spell checker. It can also write what you say, and correct,
-rephrase or translate a text, with models that run on your computer. Markdown files (`.md`) open with their formatting
-and stay `.md` files.
+buttons, and a French / English spell checker. It can also write what you say, and correct, rephrase or translate a
+text, with models that run on your computer. Markdown files (`.md`) open with their formatting and stay `.md` files.
 
 The interface is available in English and French (Settings › Language).
 
@@ -15,6 +14,9 @@ The interface is available in English and French (Settings › Language).
 Download **Carnet-Setup-x.y.z.exe** from the [latest release](../../releases/latest) and run it.
 The application is not signed, so Windows shows a warning (choose "More info", then "Run anyway").
 Later updates are installed from the application itself.
+
+On Linux (x64), download the **.deb** package (Debian, Ubuntu) or the **.AppImage** file (make it executable, then run
+it). This version is newer and less tested than the Windows one. There is no macOS version yet.
 
 ## Privacy and security
 
@@ -31,12 +33,12 @@ Later updates are installed from the application itself.
 
 ## Build
 
-Node.js 24 or later, on Windows:
+Node.js 24 or later, on Windows or Linux:
 
 ```
 npm ci
 npm start        # run the application
-npm run dist     # create the installer in release/
+npm run dist     # create the installer or the packages in release/
 ```
 
 ## Third-party components

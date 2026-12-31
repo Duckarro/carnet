@@ -1,5 +1,6 @@
-# Builds Carnet for Windows, macOS and Linux from the public source and publishes it as a GitHub release.
+# Builds Carnet for Windows and Linux from the public source and publishes it as a GitHub release.
 # Runs only when a version tag (v1.2.3) is pushed by someone with write access to the repository.
+# No macOS package yet: it has not been tested on a Mac (see check.yml).
 name: Release
 on:
   push:
@@ -16,7 +17,7 @@ jobs:
   build:
     strategy:
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -63,7 +64,7 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           node scripts/release-notes.mjs "$version" > "$RUNNER_TEMP/notes.md"
           ls -l files
-          for f in "Carnet-Setup-$version.exe" latest.yml latest-linux.yml "Carnet-$version-mac-arm64.dmg" "Carnet-$version-mac-x64.dmg"; do test -f "files/$f"; done
+          for f in "Carnet-Setup-$version.exe" latest.yml latest-linux.yml; do test -f "files/$f"; done
           gh release create "$GITHUB_REF_NAME" files/* \
             --repo "$GITHUB_REPOSITORY" --title "Carnet $version" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag --latest
         env:

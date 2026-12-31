@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
 - Dictation: click the microphone (or press Ctrl+Shift+D), speak, and Carnet writes. It works in English and French,
   is free and unlimited, and your voice never leaves your computer. The first use downloads a 682 MB model.
@@ -9,6 +9,8 @@
   runs on your computer. The first use downloads a 4.3 GB model; a graphics card is recommended.
 - Translate: in the same menu, turn a selection or a paragraph into one of 14 languages, on your computer too and with
   the same model. Bold text, links and spoilers stay on the right words.
+- Carnet is now available for Linux: a `.deb` package and an `.AppImage` file. It is newer and less tested than the
+  Windows version.
 - Paste recognizes Markdown: text copied as Markdown is pasted with its formatting, any other text as it is.
   Ctrl+Shift+V always pastes plain text.
 - The window can be moved by grabbing the whole free part of the tab bar and the menu bar.
